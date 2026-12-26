@@ -71,10 +71,26 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TAG="${GITHUB_REF_NAME}"
-          gh release create "$TAG" dist/* \
-            -R "${GITHUB_REPOSITORY}" \
-            --title "urim-search ${TAG}" \
-            --generate-notes
+          if ! gh release view "$TAG" -R "${GITHUB_REPOSITORY}" >/dev/null 2>&1; then
+            gh release create "$TAG" dist/* \
+              -R "${GITHUB_REPOSITORY}" \
+              --title "urim-search ${TAG}" \
+              --generate-notes
+          else
+            # Release already exists (e.g. published by hand): add only missing assets, never clobber.
+            existing="$(gh release view "$TAG" -R "${GITHUB_REPOSITORY}" --json assets --jq '.assets[].name')"
+            missing=()
+            for f in dist/*; do
+              if ! grep -Fxq -- "$(basename "$f")" <<<"$existing"; then
+                missing+=("$f")
+              fi
+            done
+            if [ "${#missing[@]}" -eq 0 ]; then
+              echo "Release $TAG already has every dist asset; nothing to upload."
+            else
+              gh release upload "$TAG" "${missing[@]}" -R "${GITHUB_REPOSITORY}"
+            fi
+          fi
 
   publish-npm:
     name: Publish npm (urim-search) via OIDC Trusted Publishing

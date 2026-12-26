@@ -1,0 +1,27 @@
+[tasks.wasm]
+description = "Build release WebAssembly binary (urim_wasm.wasm)"
+run = "cargo build --release --target wasm32-unknown-unknown -p urim-wasm"
+
+[tasks.ffi]
+description = "Build native C-FFI staticlib & cdylib (liburim_ffi)"
+run = "cargo build --release -p urim-ffi"
+
+[tasks.cli]
+description = "Build standalone urim CLI binary"
+run = "cargo build --release -p urim-cli"
+
+[tasks.test]
+description = "Run strict Rust core & FFI unit + doc tests"
+run = "RUSTFLAGS='-D dead_code -D unused_imports' cargo test -p urim-search -p urim-ffi"
+
+[tasks.sync]
+description = "Build WASM/FFI/CLI and sync zero-drift package mirrors & checksums"
+run = "bun scripts/sync.mjs"
+
+[tasks.check]
+description = "Run full verification: Rust, WASM, FFI, CLI, JS/TS, Python, 56 golden vectors, zero-drift & hygiene"
+run = "bun scripts/verify_all.mjs"
+
+[tasks.bench]
+description = "Run golden parity, WASM latency, and Holdout-V2 benchmark"
+run = "bun bench/verify_golden.mjs && bun bench/eval_holdout_v2.mjs"

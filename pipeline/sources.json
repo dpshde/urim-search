@@ -1,0 +1,50 @@
+{
+  "schema": "urim-sources-v1",
+  "licenseSummary": "Code: MIT. Bundled Bible texts & pack signals: CC0 1.0 (BSB), Public Domain (KJV, Nave's, Heidelberg 1563), CC-BY 4.0 (OpenBible.info topics & cross-references).",
+  "sources": [
+    {
+      "id": "bsb",
+      "name": "Berean Standard Bible (BSB)",
+      "license": "CC0-1.0 (Public Domain, effective 2023-04-30)",
+      "url": "https://berean.bible/downloads.htm",
+      "role": "Primary modern English verbatim corpus (31,086 canonical rows) for BM25F, phrase matching, and offline distillation."
+    },
+    {
+      "id": "kjv",
+      "name": "King James Version (1769 Oxford Standard Text)",
+      "license": "Public Domain",
+      "url": "https://www.gutenberg.org/ebooks/10",
+      "role": "Secondary archaic English verbatim corpus powering the corpus-intrinsic KJV-diff recall channel (CHAN_KJV)."
+    },
+    {
+      "id": "openbible-topics",
+      "name": "OpenBible.info Topical Bible",
+      "license": "CC-BY-4.0",
+      "url": "https://www.openbible.info/topics/",
+      "attribution": "OpenBible.info (CC-BY 4.0, https://creativecommons.org/licenses/by/4.0/)",
+      "role": "Demand-denoised, anchor-preserving topical verse postings (`pack.topics`)."
+    },
+    {
+      "id": "openbible-xrefs",
+      "name": "OpenBible.info Cross-References",
+      "license": "CC-BY-4.0",
+      "url": "https://www.openbible.info/labs/cross-references/",
+      "attribution": "OpenBible.info (CC-BY 4.0, https://creativecommons.org/licenses/by/4.0/)",
+      "role": "Typed Echo cross-reference propagation edges (`pack.xr`)."
+    },
+    {
+      "id": "naves-topical",
+      "name": "Nave's Topical Bible (1896)",
+      "license": "Public Domain",
+      "url": "https://www.ccel.org/ccel/nave/topical.html",
+      "role": "Classical biblical topic headwords distilled into `SearchPackV3`."
+    },
+    {
+      "id": "splade-v3",
+      "name": "naver/splade-v3 (offline sparse teacher)",
+      "license": "CC-BY-NC-SA-4.0 / Apache-2.0 (check upstream model card before commercial re-distillation; replaceable with Apache-2.0 sparse teachers)",
+      "url": "https://huggingface.co/naver/splade-v3",
+      "role": "Offline stem-aligned sparse term expansion quantized into `pack.sp` & `pack.bi` (zero runtime ML)."
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+[package]
+name = "urim-wasm"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+description = "Zero-dependency WebAssembly bridge exposing urim-search to JS/TS, browsers, Node, Bun, Deno, Cloudflare Workers, and wazero."
+
+[lib]
+crate-type = ["cdylib"]
+path = "src/lib.rs"
+
+[dependencies]
+urim-search = { path = "../urim-search" }

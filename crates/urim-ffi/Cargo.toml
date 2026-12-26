@@ -1,0 +1,17 @@
+[package]
+name = "urim-ffi"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+description = "Zero-dependency C ABI static and dynamic library exposing urim-search for Python, SwiftPM/iOS, Go, and C/C++."
+
+[lib]
+name = "urim_ffi"
+crate-type = ["staticlib", "cdylib"]
+path = "src/lib.rs"
+
+[dependencies]
+urim-search = { path = "../urim-search" }

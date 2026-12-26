@@ -1,0 +1,24 @@
+# Build & cache outputs
+/target/
+/dist/
+node_modules/
+__pycache__/
+*.pyc
+*.egg-info/
+.pytest_cache/
+.venv/
+packages/python/build/
+packages/python/dist/
+packages/python/urim_search/*.dylib
+packages/python/urim_search/*.so
+packages/python/urim_search/*.dll
+packages/python/urim_search/*.urim.gz
+packages/js/*.tgz
+
+# Local pipeline caches & secrets (never commit!)
+pipeline/cache/
+pipeline/work/
+.env
+.env.local
+*.api_key
+.DS_Store

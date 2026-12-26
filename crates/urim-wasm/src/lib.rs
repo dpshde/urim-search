@@ -1,0 +1,95 @@
+use std::alloc::{alloc as std_alloc, dealloc as std_dealloc, Layout};
+use std::cell::{Cell, RefCell};
+use urim_search::{books_catalog_json, BridgeState};
+
+thread_local! {
+    static LAST_LEN: Cell<usize> = const { Cell::new(0) };
+    static BRIDGE: RefCell<BridgeState> = const { RefCell::new(BridgeState::new()) };
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn alloc(len: usize) -> *mut u8 {
+    if len == 0 {
+        return std::ptr::null_mut();
+    }
+    let layout = Layout::from_size_align(len, 1).unwrap();
+    unsafe { std_alloc(layout) }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn dealloc(ptr: *mut u8, len: usize) {
+    if ptr.is_null() || len == 0 {
+        return;
+    }
+    let layout = Layout::from_size_align(len, 1).unwrap();
+    unsafe { std_dealloc(ptr, layout) }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn last_result_len() -> usize {
+    LAST_LEN.with(Cell::get)
+}
+
+fn read_input(ptr: *const u8, len: usize) -> &'static str {
+    if ptr.is_null() || len == 0 {
+        return "";
+    }
+    let slice = unsafe { std::slice::from_raw_parts(ptr, len) };
+    std::str::from_utf8(slice).unwrap_or("")
+}
+
+fn write_output_owned(s: String) -> *mut u8 {
+    let boxed: Box<[u8]> = s.into_bytes().into_boxed_slice();
+    let len = boxed.len();
+    LAST_LEN.with(|c| c.set(len));
+    if len == 0 {
+        return std::ptr::null_mut();
+    }
+    Box::into_raw(boxed) as *mut u8
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn urim_load_bundle(ptr: *const u8, len: usize) -> *mut u8 {
+    let raw = read_input(ptr, len);
+    let out = BRIDGE.with(|b| b.borrow_mut().load_bundle_json(raw));
+    write_output_owned(out)
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn urim_load_corpus(ptr: *const u8, len: usize) -> *mut u8 {
+    let raw = read_input(ptr, len);
+    let out = BRIDGE.with(|b| b.borrow_mut().load_corpus_tsv(raw));
+    write_output_owned(out)
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn urim_load_pack(ptr: *const u8, len: usize) -> *mut u8 {
+    let raw = read_input(ptr, len);
+    let out = BRIDGE.with(|b| b.borrow_mut().load_pack_json(raw));
+    write_output_owned(out)
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn urim_search(ptr: *const u8, len: usize) -> *mut u8 {
+    let raw = read_input(ptr, len);
+    let out = BRIDGE.with(|b| b.borrow_mut().search_json(raw));
+    write_output_owned(out)
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn urim_explain(ptr: *const u8, len: usize) -> *mut u8 {
+    let raw = read_input(ptr, len);
+    let out = BRIDGE.with(|b| b.borrow_mut().explain_json(raw));
+    write_output_owned(out)
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn urim_info(_ptr: *const u8, _len: usize) -> *mut u8 {
+    let out = BRIDGE.with(|b| b.borrow_mut().info_json());
+    write_output_owned(out)
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn urim_books(_ptr: *const u8, _len: usize) -> *mut u8 {
+    write_output_owned(books_catalog_json())
+}

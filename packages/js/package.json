@@ -1,0 +1,54 @@
+{
+  "name": "urim-search",
+  "version": "0.1.0",
+  "description": "Offline, portable, zero-ML deterministic Scripture search engine (WASM + pre-aligned BSB/KJV bundle, < 0.5ms p50, full-canon Context Guard).",
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "main": "./index.js",
+  "types": "./index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "default": "./index.js"
+    },
+    "./wasm": "./urim_wasm.wasm",
+    "./bundle": "./urim-bundle.urim.gz",
+    "./pack": "./search-pack.json.br",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "index.d.ts",
+    "urim_wasm.wasm",
+    "urim-bundle.urim.gz",
+    "search-pack.json.br",
+    "README.md",
+    "LICENSE",
+    "THIRD_PARTY_NOTICES.md"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "keywords": [
+    "bible",
+    "scripture",
+    "search",
+    "offline",
+    "wasm",
+    "deterministic",
+    "zero-ml",
+    "bsb",
+    "kjv",
+    "urim"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/dpshde/urim-search.git",
+    "directory": "packages/js"
+  },
+  "homepage": "https://github.com/dpshde/urim-search#readme",
+  "bugs": {
+    "url": "https://github.com/dpshde/urim-search/issues"
+  }
+}

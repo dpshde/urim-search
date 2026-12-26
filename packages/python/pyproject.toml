@@ -1,0 +1,42 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "urim-search"
+version = "0.1.0"
+description = "Offline, portable, zero-ML deterministic Scripture search engine (native Rust C-FFI + pre-aligned BSB/KJV bundle, zero runtime dependencies)."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md"]
+requires-python = ">=3.9"
+authors = [{ name = "Dylan Shade" }]
+keywords = ["bible", "scripture", "search", "offline", "deterministic", "rust", "ffi", "urim"]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Intended Audience :: Developers",
+  "Operating System :: MacOS",
+  "Operating System :: Microsoft :: Windows",
+  "Operating System :: POSIX :: Linux",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.9",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Programming Language :: Rust",
+  "Typing :: Typed",
+]
+
+[project.urls]
+Homepage = "https://github.com/dpshde/urim-search"
+Documentation = "https://github.com/dpshde/urim-search/tree/main/docs"
+Repository = "https://github.com/dpshde/urim-search"
+Issues = "https://github.com/dpshde/urim-search/issues"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["urim_search*"]
+
+[tool.setuptools.package-data]
+urim_search = ["py.typed", "*.dylib", "*.so", "*.dll", "*.urim.gz"]

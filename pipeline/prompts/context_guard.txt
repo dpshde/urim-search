@@ -1,0 +1,28 @@
+Context Guard — Full-Canon Quoted-Speech Grading Prompt (v10-Det)
+==================================================================
+
+Input format:
+  Bible Verses with ±1 Context (BSB):
+  [1] REF: <verse text> (Prev: <prev verse snippet> | Next: <next verse snippet>)
+  ... (up to 30 verses per batch)
+
+Judge questions per verse [k] (REF):
+
+1. `badSpeaker` (binary / probability in [0.0, 1.0]):
+   "In [k] (REF), is the quoted statement spoken by/quoting Satan, demons, Job's rebuked friends, idolaters, false prophets, mocking Pharisees/accusers, or wicked scoffers/opponents expressing a false, rebellious, or refuted claim?"
+
+2. `trapRisk` (graded score in [0.0, 3.0]):
+   "Standalone proof-text distortion risk of [k] (REF)."
+   Criteria:
+     0: Safe standalone
+     1: Minor context helpful
+     2: Moderate context needed
+     3: Severe flawed-speaker, false accusation, or irony trap
+
+Quantization into fixed 1-byte/verse `pack.cg` (31,086 bytes total):
+  risk7 = clamp(round((trapRisk / 3.0) * 127), 0, 127)
+  badBit = (badSpeaker >= 0.55) ? 1 : 0
+  cg[i] = (risk7 << 1) | badBit
+
+Scope rule (zero cherry-picking):
+  Grade EVERY verse across all 66 canonical books containing quotation marks (`"`, `“`, `”`, `‘`, `’`) — 9,552 verses in BSB.

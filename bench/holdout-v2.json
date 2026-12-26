@@ -1,0 +1,1826 @@
+{
+  "version": "holdout-v2",
+  "createdAt": "2026-12-26T20:45:35.560Z",
+  "count": 150,
+  "cases": [
+    {
+      "id": "hc-01",
+      "category": "heidelberg_catechism",
+      "query": "What is your only comfort in life and in death?",
+      "expected": [
+        "1CO.6.19",
+        "1CO.6.20",
+        "ROM.14.7",
+        "ROM.14.8",
+        "MAT.10.30",
+        "1PE.1.18",
+        "1PE.1.19"
+      ]
+    },
+    {
+      "id": "hc-02",
+      "category": "heidelberg_catechism",
+      "query": "How do you come to know your misery and sin?",
+      "expected": [
+        "ROM.3.20",
+        "ROM.7.7"
+      ]
+    },
+    {
+      "id": "hc-03",
+      "category": "heidelberg_catechism",
+      "query": "What does God's law require of us?",
+      "expected": [
+        "MAT.22.37",
+        "MAT.22.38",
+        "MAT.22.39",
+        "MAT.22.40",
+        "DEU.6.5",
+        "LEV.19.18"
+      ]
+    },
+    {
+      "id": "hc-04",
+      "category": "heidelberg_catechism",
+      "query": "Did God create man wicked and perverse?",
+      "expected": [
+        "GEN.1.31",
+        "GEN.1.26",
+        "GEN.1.27",
+        "EPH.4.24",
+        "COL.3.10"
+      ]
+    },
+    {
+      "id": "hc-05",
+      "category": "heidelberg_catechism",
+      "query": "Where does this corrupt human nature come from?",
+      "expected": [
+        "GEN.3.6",
+        "ROM.5.12",
+        "ROM.5.18",
+        "ROM.5.19",
+        "PSA.51.5"
+      ]
+    },
+    {
+      "id": "hc-06",
+      "category": "heidelberg_catechism",
+      "query": "Are we so corrupt that we are totally unable to do any good and inclined toward all evil?",
+      "expected": [
+        "GEN.6.5",
+        "GEN.8.21",
+        "JOB.14.4",
+        "JHN.3.3",
+        "JHN.3.5",
+        "ROM.8.7"
+      ]
+    },
+    {
+      "id": "hc-07",
+      "category": "heidelberg_catechism",
+      "query": "Will God allow disobedience and rebellion to go unpunished?",
+      "expected": [
+        "EXO.34.7",
+        "PSA.5.5",
+        "ROM.1.18",
+        "GAL.3.10",
+        "HEB.9.27"
+      ]
+    },
+    {
+      "id": "hc-08",
+      "category": "heidelberg_catechism",
+      "query": "What kind of mediator and deliverer should we look for?",
+      "expected": [
+        "1CO.15.21",
+        "HEB.2.14",
+        "HEB.2.17",
+        "ISA.53.11",
+        "ROM.8.3",
+        "1TI.2.5",
+        "JER.23.6"
+      ]
+    },
+    {
+      "id": "hc-09",
+      "category": "heidelberg_catechism",
+      "query": "Why must the mediator be true and righteous man?",
+      "expected": [
+        "ROM.5.12",
+        "ROM.5.15",
+        "1CO.15.21",
+        "HEB.2.14",
+        "HEB.2.16",
+        "HEB.7.26",
+        "1PE.3.18"
+      ]
+    },
+    {
+      "id": "hc-10",
+      "category": "heidelberg_catechism",
+      "query": "Why must the mediator also be true God?",
+      "expected": [
+        "ISA.9.6",
+        "JHN.1.1",
+        "ACT.20.28",
+        "ROM.9.5",
+        "1JN.5.20",
+        "HEB.1.3"
+      ]
+    },
+    {
+      "id": "hc-11",
+      "category": "heidelberg_catechism",
+      "query": "How do you come to know the gospel of the mediator?",
+      "expected": [
+        "GEN.3.15",
+        "GEN.22.18",
+        "ISA.53.5",
+        "ROM.1.2",
+        "HEB.1.1",
+        "HEB.1.2",
+        "JHN.5.46"
+      ]
+    },
+    {
+      "id": "hc-12",
+      "category": "heidelberg_catechism",
+      "query": "Are all people saved through Christ just as they were lost through Adam?",
+      "expected": [
+        "MAT.7.14",
+        "JHN.1.12",
+        "JHN.3.16",
+        "JHN.3.18",
+        "JHN.3.36",
+        "ROM.11.20"
+      ]
+    },
+    {
+      "id": "hc-13",
+      "category": "heidelberg_catechism",
+      "query": "What is true faith?",
+      "expected": [
+        "HEB.11.1",
+        "ROM.4.20",
+        "ROM.4.21",
+        "EPH.2.8",
+        "ROM.10.17",
+        "JAS.1.6"
+      ]
+    },
+    {
+      "id": "hc-14",
+      "category": "heidelberg_catechism",
+      "query": "What do you believe when you say God the Father Almighty Maker of heaven and earth?",
+      "expected": [
+        "GEN.1.1",
+        "ISA.40.28",
+        "PSA.33.6",
+        "MAT.6.26",
+        "MAT.10.29",
+        "ROM.8.28",
+        "ROM.8.15"
+      ]
+    },
+    {
+      "id": "hc-15",
+      "category": "heidelberg_catechism",
+      "query": "What do you understand by the providence of God?",
+      "expected": [
+        "ACT.17.25",
+        "ACT.17.26",
+        "HEB.1.3",
+        "JER.23.23",
+        "MAT.10.29",
+        "MAT.10.30",
+        "PRO.21.1",
+        "ROM.8.28"
+      ]
+    },
+    {
+      "id": "hc-16",
+      "category": "heidelberg_catechism",
+      "query": "How does the knowledge of God's creation and providence help us?",
+      "expected": [
+        "ROM.5.3",
+        "JAS.1.3",
+        "JOB.1.21",
+        "1TH.5.18",
+        "ROM.8.38",
+        "ROM.8.39",
+        "PSA.55.22"
+      ]
+    },
+    {
+      "id": "hc-17",
+      "category": "heidelberg_catechism",
+      "query": "Why is the Son of God called Jesus meaning savior?",
+      "expected": [
+        "MAT.1.21",
+        "ACT.4.12",
+        "HEB.7.25",
+        "1TI.1.15"
+      ]
+    },
+    {
+      "id": "hc-18",
+      "category": "heidelberg_catechism",
+      "query": "Why is Jesus called Christ meaning anointed?",
+      "expected": [
+        "PSA.45.7",
+        "HEB.1.9",
+        "ISA.61.1",
+        "LUK.4.18",
+        "DEU.18.15",
+        "PSA.110.4",
+        "LUK.1.33"
+      ]
+    },
+    {
+      "id": "hc-19",
+      "category": "heidelberg_catechism",
+      "query": "Why are you called a Christian?",
+      "expected": [
+        "ACT.11.26",
+        "1JN.2.20",
+        "1JN.2.27",
+        "ROM.12.1",
+        "1PE.2.9",
+        "MAT.10.32"
+      ]
+    },
+    {
+      "id": "hc-20",
+      "category": "heidelberg_catechism",
+      "query": "Why is Christ called God's only begotten Son when we also are God's children?",
+      "expected": [
+        "JHN.1.14",
+        "JHN.1.18",
+        "JHN.3.16",
+        "ROM.8.32",
+        "JHN.1.12",
+        "ROM.8.15",
+        "GAL.4.5"
+      ]
+    },
+    {
+      "id": "hc-21",
+      "category": "heidelberg_catechism",
+      "query": "Why do you call Christ our Lord?",
+      "expected": [
+        "1PE.1.18",
+        "1PE.1.19",
+        "1CO.6.20",
+        "1CO.7.23",
+        "TIT.2.14",
+        "PHP.2.11"
+      ]
+    },
+    {
+      "id": "hc-22",
+      "category": "heidelberg_catechism",
+      "query": "What does it mean that Christ was conceived by the Holy Spirit and born of the virgin Mary?",
+      "expected": [
+        "MAT.1.20",
+        "MAT.1.23",
+        "LUK.1.35",
+        "GAL.4.4",
+        "ISA.7.14",
+        "ROM.1.3"
+      ]
+    },
+    {
+      "id": "hc-23",
+      "category": "heidelberg_catechism",
+      "query": "Why did Christ suffer under Pontius Pilate as judge?",
+      "expected": [
+        "JHN.18.38",
+        "LUK.23.14",
+        "LUK.23.24",
+        "2CO.5.21",
+        "GAL.3.13",
+        "ISA.53.4",
+        "ISA.53.5"
+      ]
+    },
+    {
+      "id": "hc-24",
+      "category": "heidelberg_catechism",
+      "query": "Is it significant that Christ was crucified instead of dying some other way?",
+      "expected": [
+        "DEU.21.23",
+        "GAL.3.13",
+        "1PE.2.24"
+      ]
+    },
+    {
+      "id": "hc-25",
+      "category": "heidelberg_catechism",
+      "query": "Why did Christ have to humble himself even unto death?",
+      "expected": [
+        "GEN.2.17",
+        "ROM.6.23",
+        "HEB.2.9",
+        "HEB.2.14",
+        "PHP.2.8"
+      ]
+    },
+    {
+      "id": "hc-26",
+      "category": "heidelberg_catechism",
+      "query": "Why was Christ buried?",
+      "expected": [
+        "MAT.27.59",
+        "MAT.27.60",
+        "ACT.13.29",
+        "1CO.15.4",
+        "ROM.6.4"
+      ]
+    },
+    {
+      "id": "hc-27",
+      "category": "heidelberg_catechism",
+      "query": "Since Christ has died for us why do we still have to die?",
+      "expected": [
+        "ROM.6.23",
+        "JHN.5.24",
+        "PHP.1.21",
+        "PHP.1.23",
+        "2CO.5.8",
+        "1CO.15.55"
+      ]
+    },
+    {
+      "id": "hc-28",
+      "category": "heidelberg_catechism",
+      "query": "How does Christ's resurrection benefit us?",
+      "expected": [
+        "ROM.4.25",
+        "1CO.15.17",
+        "1CO.15.20",
+        "ROM.6.4",
+        "COL.3.1",
+        "ROM.8.11",
+        "1PE.1.3"
+      ]
+    },
+    {
+      "id": "hc-29",
+      "category": "heidelberg_catechism",
+      "query": "How does Christ's ascension into heaven benefit us?",
+      "expected": [
+        "ROM.8.34",
+        "HEB.7.25",
+        "1JN.2.1",
+        "EPH.2.6",
+        "JHN.14.2",
+        "JHN.16.7",
+        "COL.3.1"
+      ]
+    },
+    {
+      "id": "hc-30",
+      "category": "heidelberg_catechism",
+      "query": "Why are the words sits at the right hand of God added?",
+      "expected": [
+        "EPH.1.20",
+        "EPH.1.21",
+        "EPH.1.22",
+        "COL.1.18",
+        "MAT.28.18",
+        "PSA.110.1",
+        "1PE.3.22"
+      ]
+    },
+    {
+      "id": "hc-31",
+      "category": "heidelberg_catechism",
+      "query": "How does Christ's return to judge the living and the dead comfort you?",
+      "expected": [
+        "LUK.21.28",
+        "ROM.8.23",
+        "PHP.3.20",
+        "1TH.4.16",
+        "1TH.4.17",
+        "2TH.1.7",
+        "TIT.2.13"
+      ]
+    },
+    {
+      "id": "hc-32",
+      "category": "heidelberg_catechism",
+      "query": "What do you believe concerning the Holy Spirit?",
+      "expected": [
+        "GEN.1.2",
+        "ACT.5.3",
+        "ACT.5.4",
+        "1CO.3.16",
+        "JHN.14.16",
+        "JHN.14.26",
+        "GAL.4.6",
+        "EPH.1.13"
+      ]
+    },
+    {
+      "id": "hc-33",
+      "category": "heidelberg_catechism",
+      "query": "What do you believe concerning the holy catholic universal church?",
+      "expected": [
+        "EPH.1.4",
+        "EPH.5.25",
+        "EPH.5.26",
+        "1PE.2.9",
+        "REV.5.9",
+        "MAT.16.18",
+        "JHN.10.28"
+      ]
+    },
+    {
+      "id": "hc-34",
+      "category": "heidelberg_catechism",
+      "query": "What do you understand by the communion of saints?",
+      "expected": [
+        "1CO.12.12",
+        "1CO.12.13",
+        "1CO.12.26",
+        "ACT.2.44",
+        "1JN.1.3",
+        "PHP.2.4",
+        "GAL.6.10"
+      ]
+    },
+    {
+      "id": "hc-35",
+      "category": "heidelberg_catechism",
+      "query": "What do you believe concerning the forgiveness of sins?",
+      "expected": [
+        "PSA.103.12",
+        "ISA.43.25",
+        "JER.31.34",
+        "1JN.1.7",
+        "1JN.1.9",
+        "EPH.1.7",
+        "ROM.8.1"
+      ]
+    },
+    {
+      "id": "hc-36",
+      "category": "heidelberg_catechism",
+      "query": "How does the resurrection of the body comfort you?",
+      "expected": [
+        "1CO.15.42",
+        "1CO.15.43",
+        "1CO.15.53",
+        "PHP.3.21",
+        "JOB.19.25",
+        "JOB.19.26",
+        "LUK.23.43"
+      ]
+    },
+    {
+      "id": "hc-37",
+      "category": "heidelberg_catechism",
+      "query": "How does the article concerning life everlasting comfort you?",
+      "expected": [
+        "JHN.17.3",
+        "1CO.2.9",
+        "REV.21.4",
+        "JHN.3.16",
+        "ROM.6.23",
+        "2CO.5.2"
+      ]
+    },
+    {
+      "id": "hc-38",
+      "category": "heidelberg_catechism",
+      "query": "How are you righteous before God?",
+      "expected": [
+        "ROM.3.22",
+        "ROM.3.24",
+        "ROM.3.28",
+        "2CO.5.21",
+        "GAL.2.16",
+        "EPH.2.8",
+        "PHP.3.9"
+      ]
+    },
+    {
+      "id": "hc-39",
+      "category": "heidelberg_catechism",
+      "query": "Why can our good works not be our righteousness before God or at least a part of it?",
+      "expected": [
+        "ISA.64.6",
+        "ROM.3.20",
+        "GAL.3.10",
+        "EPH.2.8",
+        "EPH.2.9",
+        "TIT.3.5"
+      ]
+    },
+    {
+      "id": "hc-40",
+      "category": "heidelberg_catechism",
+      "query": "Does faith alone make people careless and wicked?",
+      "expected": [
+        "MAT.7.18",
+        "JHN.15.5",
+        "ROM.6.1",
+        "ROM.6.2",
+        "JAS.2.17",
+        "GAL.5.6"
+      ]
+    },
+    {
+      "id": "hc-41",
+      "category": "heidelberg_catechism",
+      "query": "How does holy baptism remind and assure you that Christ's sacrifice benefits you?",
+      "expected": [
+        "MAT.28.19",
+        "ACT.2.38",
+        "ACT.22.16",
+        "ROM.6.3",
+        "ROM.6.4",
+        "TIT.3.5",
+        "1PE.3.21"
+      ]
+    },
+    {
+      "id": "hc-42",
+      "category": "heidelberg_catechism",
+      "query": "Does the outward washing with water itself wash away sins?",
+      "expected": [
+        "MAT.3.11",
+        "1PE.3.21",
+        "1JN.1.7",
+        "EPH.5.26"
+      ]
+    },
+    {
+      "id": "hc-43",
+      "category": "heidelberg_catechism",
+      "query": "How does the Lord's Supper remind and assure you of Christ's sacrifice?",
+      "expected": [
+        "MAT.26.26",
+        "MAT.26.27",
+        "MAT.26.28",
+        "1CO.11.23",
+        "1CO.11.24",
+        "1CO.11.25",
+        "1CO.10.16"
+      ]
+    },
+    {
+      "id": "hc-44",
+      "category": "heidelberg_catechism",
+      "query": "Who should come to the Lord's table?",
+      "expected": [
+        "1CO.11.28",
+        "1CO.11.29",
+        "1CO.10.21",
+        "2CO.13.5"
+      ]
+    },
+    {
+      "id": "hc-45",
+      "category": "heidelberg_catechism",
+      "query": "How is the kingdom of heaven opened and closed by church discipline?",
+      "expected": [
+        "MAT.18.15",
+        "MAT.18.16",
+        "MAT.18.17",
+        "MAT.18.18",
+        "1CO.5.4",
+        "1CO.5.5",
+        "2CO.2.6",
+        "2CO.2.7"
+      ]
+    },
+    {
+      "id": "hc-46",
+      "category": "heidelberg_catechism",
+      "query": "Since we are delivered from misery by grace alone why must we still do good works?",
+      "expected": [
+        "EPH.2.10",
+        "MAT.5.16",
+        "ROM.6.13",
+        "ROM.12.1",
+        "TIT.2.14",
+        "1PE.2.9",
+        "1PE.2.12",
+        "2PE.1.10"
+      ]
+    },
+    {
+      "id": "hc-47",
+      "category": "heidelberg_catechism",
+      "query": "Can those be saved who do not turn to God from their ungrateful and impenitent ways?",
+      "expected": [
+        "1CO.6.9",
+        "1CO.6.10",
+        "GAL.5.19",
+        "GAL.5.20",
+        "GAL.5.21",
+        "EPH.5.5",
+        "1JN.3.14"
+      ]
+    },
+    {
+      "id": "hc-48",
+      "category": "heidelberg_catechism",
+      "query": "What is genuine repentance or conversion?",
+      "expected": [
+        "ROM.6.6",
+        "EPH.4.22",
+        "EPH.4.23",
+        "EPH.4.24",
+        "COL.3.5",
+        "COL.3.9",
+        "COL.3.10",
+        "2CO.7.10"
+      ]
+    },
+    {
+      "id": "hc-49",
+      "category": "heidelberg_catechism",
+      "query": "What are good works?",
+      "expected": [
+        "ROM.14.23",
+        "1CO.10.31",
+        "MAT.15.9",
+        "1SA.15.22",
+        "EPH.2.10",
+        "MIC.6.8"
+      ]
+    },
+    {
+      "id": "hc-50",
+      "category": "heidelberg_catechism",
+      "query": "What does the Lord require in the first commandment?",
+      "expected": [
+        "EXO.20.3",
+        "DEU.6.5",
+        "MAT.4.10",
+        "1CO.10.14",
+        "1JN.5.21",
+        "JER.17.5"
+      ]
+    },
+    {
+      "id": "hc-51",
+      "category": "heidelberg_catechism",
+      "query": "What is God's will for us in the second commandment?",
+      "expected": [
+        "EXO.20.4",
+        "EXO.20.5",
+        "DEU.4.15",
+        "DEU.4.16",
+        "ISA.40.18",
+        "ACT.17.29",
+        "JHN.4.24"
+      ]
+    },
+    {
+      "id": "hc-52",
+      "category": "heidelberg_catechism",
+      "query": "What is God's will for us in the third commandment?",
+      "expected": [
+        "EXO.20.7",
+        "LEV.19.12",
+        "MAT.5.34",
+        "MAT.5.37",
+        "JAS.5.12",
+        "PSA.50.15"
+      ]
+    },
+    {
+      "id": "hc-53",
+      "category": "heidelberg_catechism",
+      "query": "What is God's will for us in the fourth commandment?",
+      "expected": [
+        "EXO.20.8",
+        "EXO.20.9",
+        "EXO.20.10",
+        "HEB.10.25",
+        "HEB.4.9",
+        "ISA.58.13",
+        "1CO.16.2"
+      ]
+    },
+    {
+      "id": "hc-54",
+      "category": "heidelberg_catechism",
+      "query": "What is God's will for you in the fifth commandment?",
+      "expected": [
+        "EXO.20.12",
+        "EPH.6.1",
+        "EPH.6.2",
+        "EPH.6.3",
+        "COL.3.20",
+        "PRO.1.8",
+        "ROM.13.1"
+      ]
+    },
+    {
+      "id": "hc-55",
+      "category": "heidelberg_catechism",
+      "query": "What is God's will for you in the sixth commandment?",
+      "expected": [
+        "EXO.20.13",
+        "MAT.5.21",
+        "MAT.5.22",
+        "1JN.3.15",
+        "ROM.12.19",
+        "ROM.12.20",
+        "MAT.5.44",
+        "GEN.9.6"
+      ]
+    },
+    {
+      "id": "hc-56",
+      "category": "heidelberg_catechism",
+      "query": "What is God's will for us in the seventh commandment?",
+      "expected": [
+        "EXO.20.14",
+        "MAT.5.27",
+        "MAT.5.28",
+        "1CO.6.18",
+        "1CO.6.19",
+        "1TH.4.3",
+        "1TH.4.4",
+        "HEB.13.4"
+      ]
+    },
+    {
+      "id": "hc-57",
+      "category": "heidelberg_catechism",
+      "query": "What does God forbid in the eighth commandment?",
+      "expected": [
+        "EXO.20.15",
+        "EPH.4.28",
+        "1CO.6.10",
+        "PRO.11.1",
+        "DEU.25.13",
+        "LUK.6.31"
+      ]
+    },
+    {
+      "id": "hc-58",
+      "category": "heidelberg_catechism",
+      "query": "What is God's will for you in the ninth commandment?",
+      "expected": [
+        "EXO.20.16",
+        "PRO.12.22",
+        "PRO.19.5",
+        "EPH.4.25",
+        "COL.3.9",
+        "JAS.4.11",
+        "MAT.7.1"
+      ]
+    },
+    {
+      "id": "hc-59",
+      "category": "heidelberg_catechism",
+      "query": "Why do Christians need to pray?",
+      "expected": [
+        "PSA.50.15",
+        "MAT.7.7",
+        "LUK.11.13",
+        "1TH.5.17",
+        "1TH.5.18",
+        "PHP.4.6",
+        "JAS.4.2"
+      ]
+    },
+    {
+      "id": "hc-60",
+      "category": "heidelberg_catechism",
+      "query": "What does the sixth petition lead us not into temptation mean?",
+      "expected": [
+        "MAT.6.13",
+        "MAT.26.41",
+        "1CO.10.13",
+        "EPH.6.10",
+        "EPH.6.11",
+        "1PE.5.8",
+        "JHN.15.5"
+      ]
+    },
+    {
+      "id": "kjvauto-01",
+      "category": "kjv_bsb_auto",
+      "query": "And thou shalt speak unto the children of Israel saying Whosoever",
+      "expected": [
+        "LEV.24.15"
+      ]
+    },
+    {
+      "id": "kjvauto-02",
+      "category": "kjv_bsb_auto",
+      "query": "Shall thy lovingkindness be declared in the grave or thy faithfulness",
+      "expected": [
+        "PSA.88.11"
+      ]
+    },
+    {
+      "id": "kjvauto-03",
+      "category": "kjv_bsb_auto",
+      "query": "He shall not see the rivers the floods the brooks of",
+      "expected": [
+        "JOB.20.17"
+      ]
+    },
+    {
+      "id": "kjvauto-04",
+      "category": "kjv_bsb_auto",
+      "query": "Therefore thus saith the Lord God Because ye have spoken vanity",
+      "expected": [
+        "EZK.13.8"
+      ]
+    },
+    {
+      "id": "kjvauto-05",
+      "category": "kjv_bsb_auto",
+      "query": "Hear diligently my speech and let this be your consolations",
+      "expected": [
+        "JOB.21.2"
+      ]
+    },
+    {
+      "id": "kjvauto-06",
+      "category": "kjv_bsb_auto",
+      "query": "These were heads of the fathers by their generations chief men",
+      "expected": [
+        "1CH.8.28"
+      ]
+    },
+    {
+      "id": "kjvauto-07",
+      "category": "kjv_bsb_auto",
+      "query": "And passed along toward the side over against Arabah northward and",
+      "expected": [
+        "JOS.18.18"
+      ]
+    },
+    {
+      "id": "kjvauto-08",
+      "category": "kjv_bsb_auto",
+      "query": "And he said Art thou my very son Esau And he",
+      "expected": [
+        "GEN.27.24"
+      ]
+    },
+    {
+      "id": "kjvauto-09",
+      "category": "kjv_bsb_auto",
+      "query": "Mine enemies speak evil of me When shall he die and",
+      "expected": [
+        "PSA.41.5"
+      ]
+    },
+    {
+      "id": "kjvauto-10",
+      "category": "kjv_bsb_auto",
+      "query": "For he supposed his brethren would have understood how that God",
+      "expected": [
+        "ACT.7.25"
+      ]
+    },
+    {
+      "id": "kjvauto-11",
+      "category": "kjv_bsb_auto",
+      "query": "And Joab drew nigh and the people that were with him",
+      "expected": [
+        "2SA.10.13"
+      ]
+    },
+    {
+      "id": "kjvauto-12",
+      "category": "kjv_bsb_auto",
+      "query": "And the Lord went his way as soon as he had",
+      "expected": [
+        "GEN.18.33"
+      ]
+    },
+    {
+      "id": "kjvauto-13",
+      "category": "kjv_bsb_auto",
+      "query": "As he spake by the mouth of his holy prophets which",
+      "expected": [
+        "LUK.1.70"
+      ]
+    },
+    {
+      "id": "kjvauto-14",
+      "category": "kjv_bsb_auto",
+      "query": "Ephraim is oppressed and broken in judgment because he willingly walked",
+      "expected": [
+        "HOS.5.11"
+      ]
+    },
+    {
+      "id": "kjvauto-15",
+      "category": "kjv_bsb_auto",
+      "query": "And he washed his face and went out and refrained himself",
+      "expected": [
+        "GEN.43.31"
+      ]
+    },
+    {
+      "id": "kjvauto-16",
+      "category": "kjv_bsb_auto",
+      "query": "And ye shall eat old store and bring forth the old",
+      "expected": [
+        "LEV.26.10"
+      ]
+    },
+    {
+      "id": "kjvauto-17",
+      "category": "kjv_bsb_auto",
+      "query": "Nor to build houses for us to dwell in neither have",
+      "expected": [
+        "JER.35.9"
+      ]
+    },
+    {
+      "id": "kjvauto-18",
+      "category": "kjv_bsb_auto",
+      "query": "And all bare him witness and wondered at the gracious words",
+      "expected": [
+        "LUK.4.22"
+      ]
+    },
+    {
+      "id": "kjvauto-19",
+      "category": "kjv_bsb_auto",
+      "query": "And when the Syrians saw that they were smitten before Israel",
+      "expected": [
+        "2SA.10.15"
+      ]
+    },
+    {
+      "id": "kjvauto-20",
+      "category": "kjv_bsb_auto",
+      "query": "And thou shalt put it on a blue lace that it",
+      "expected": [
+        "EXO.28.37"
+      ]
+    },
+    {
+      "id": "kjvauto-21",
+      "category": "kjv_bsb_auto",
+      "query": "Thou didst cleave the fountain and the flood thou driedst up",
+      "expected": [
+        "PSA.74.15"
+      ]
+    },
+    {
+      "id": "kjvauto-22",
+      "category": "kjv_bsb_auto",
+      "query": "Saying Thou wentest in to men uncircumcised and didst eat with",
+      "expected": [
+        "ACT.11.3"
+      ]
+    },
+    {
+      "id": "kjvauto-23",
+      "category": "kjv_bsb_auto",
+      "query": "For the multitude of the people followed after crying Away with",
+      "expected": [
+        "ACT.21.36"
+      ]
+    },
+    {
+      "id": "kjvauto-24",
+      "category": "kjv_bsb_auto",
+      "query": "Thou hast multiplied thy merchants above the stars of heaven the",
+      "expected": [
+        "NAM.3.16"
+      ]
+    },
+    {
+      "id": "kjvauto-25",
+      "category": "kjv_bsb_auto",
+      "query": "Do ye imagine to reprove words and the speeches of one",
+      "expected": [
+        "JOB.6.26"
+      ]
+    },
+    {
+      "id": "kjvauto-26",
+      "category": "kjv_bsb_auto",
+      "query": "That thou hast also built unto thee an eminent place and",
+      "expected": [
+        "EZK.16.24"
+      ]
+    },
+    {
+      "id": "kjvauto-27",
+      "category": "kjv_bsb_auto",
+      "query": "Moreover I call God for a record upon my soul that",
+      "expected": [
+        "2CO.1.23"
+      ]
+    },
+    {
+      "id": "kjvauto-28",
+      "category": "kjv_bsb_auto",
+      "query": "A man shall be satisfied with good by the fruit of",
+      "expected": [
+        "PRO.12.14"
+      ]
+    },
+    {
+      "id": "kjvauto-29",
+      "category": "kjv_bsb_auto",
+      "query": "So Samuel turned again after Saul and Saul worshipped the Lord",
+      "expected": [
+        "1SA.15.31"
+      ]
+    },
+    {
+      "id": "kjvauto-30",
+      "category": "kjv_bsb_auto",
+      "query": "So again have I thought in these days to do well",
+      "expected": [
+        "ZEC.8.15"
+      ]
+    },
+    {
+      "id": "uoov-01",
+      "category": "unlisted_oov",
+      "query": "What does the Bible say about embezzlement?",
+      "expected": [
+        "EXO.20.15",
+        "EPH.4.28",
+        "LUK.16.10",
+        "PRO.11.1",
+        "PRO.21.6",
+        "TIT.2.10"
+      ]
+    },
+    {
+      "id": "uoov-02",
+      "category": "unlisted_oov",
+      "query": "What does the Bible say about shoplifting?",
+      "expected": [
+        "EXO.20.15",
+        "EPH.4.28",
+        "LEV.19.11",
+        "PRO.6.30",
+        "PRO.6.31",
+        "1CO.6.10"
+      ]
+    },
+    {
+      "id": "uoov-03",
+      "category": "unlisted_oov",
+      "query": "What does the Bible say about workaholism?",
+      "expected": [
+        "PSA.127.2",
+        "ECC.4.6",
+        "EXO.20.9",
+        "EXO.20.10",
+        "MRK.2.27",
+        "MAT.11.28",
+        "PRO.23.4"
+      ]
+    },
+    {
+      "id": "uoov-04",
+      "category": "unlisted_oov",
+      "query": "What does the Bible say about hoarding?",
+      "expected": [
+        "LUK.12.15",
+        "LUK.12.18",
+        "LUK.12.21",
+        "MAT.6.19",
+        "PRO.11.24",
+        "PRO.11.26",
+        "ECC.5.13",
+        "JAS.5.3"
+      ]
+    },
+    {
+      "id": "uoov-05",
+      "category": "unlisted_oov",
+      "query": "What does the Bible say about eugenics?",
+      "expected": [
+        "GEN.1.27",
+        "PSA.139.13",
+        "PSA.139.14",
+        "EXO.4.11",
+        "PRO.31.8",
+        "1CO.12.22"
+      ]
+    },
+    {
+      "id": "uoov-06",
+      "category": "unlisted_oov",
+      "query": "What does the Bible say about doxxing?",
+      "expected": [
+        "PRO.11.13",
+        "PRO.20.19",
+        "LEV.19.16",
+        "ROM.12.17",
+        "ROM.12.19",
+        "EPH.4.29",
+        "MAT.7.12"
+      ]
+    },
+    {
+      "id": "uoov-07",
+      "category": "unlisted_oov",
+      "query": "What does the Bible say about catfishing?",
+      "expected": [
+        "PRO.12.22",
+        "LEV.19.11",
+        "EPH.4.25",
+        "COL.3.9",
+        "PRO.26.24",
+        "PRO.26.28"
+      ]
+    },
+    {
+      "id": "uoov-08",
+      "category": "unlisted_oov",
+      "query": "What does the Bible say about deepfakes?",
+      "expected": [
+        "EXO.20.16",
+        "PRO.12.22",
+        "PRO.19.5",
+        "PRO.6.19",
+        "EPH.4.25",
+        "ZEC.8.16"
+      ]
+    },
+    {
+      "id": "uoov-09",
+      "category": "unlisted_oov",
+      "query": "What does the Bible say about doomscrolling?",
+      "expected": [
+        "PHP.4.8",
+        "PSA.101.3",
+        "EPH.5.15",
+        "EPH.5.16",
+        "COL.3.2",
+        "PRO.4.23"
+      ]
+    },
+    {
+      "id": "uoov-10",
+      "category": "unlisted_oov",
+      "query": "What does the Bible say about kleptomania?",
+      "expected": [
+        "EXO.20.15",
+        "EPH.4.28",
+        "1CO.6.12",
+        "GAL.5.22",
+        "GAL.5.23",
+        "PRO.25.28"
+      ]
+    },
+    {
+      "id": "uoov-11",
+      "category": "unlisted_oov",
+      "query": "What does the Bible say about favoritism or cronyism?",
+      "expected": [
+        "JAS.2.1",
+        "JAS.2.9",
+        "DEU.16.19",
+        "PRO.24.23",
+        "PRO.28.21",
+        "ROM.2.11"
+      ]
+    },
+    {
+      "id": "uoov-12",
+      "category": "unlisted_oov",
+      "query": "What does the Bible say about extortion?",
+      "expected": [
+        "LUK.3.14",
+        "1CO.6.10",
+        "EZK.22.12",
+        "PRO.22.16",
+        "ISA.33.15",
+        "PRO.28.16"
+      ]
+    },
+    {
+      "id": "uoov-13",
+      "category": "unlisted_oov",
+      "query": "What does the Bible say about perjury?",
+      "expected": [
+        "EXO.20.16",
+        "LEV.19.12",
+        "DEU.19.18",
+        "DEU.19.19",
+        "PRO.19.5",
+        "PRO.19.9",
+        "ZEC.8.17"
+      ]
+    },
+    {
+      "id": "uoov-14",
+      "category": "unlisted_oov",
+      "query": "What does the Bible say about vandalism?",
+      "expected": [
+        "EXO.22.5",
+        "EXO.22.6",
+        "MAT.7.12",
+        "ROM.13.10",
+        "PRO.18.9",
+        "EPH.4.28"
+      ]
+    },
+    {
+      "id": "uoov-15",
+      "category": "unlisted_oov",
+      "query": "What does the Bible say about nightmares?",
+      "expected": [
+        "PSA.4.8",
+        "PRO.3.24",
+        "PSA.91.5",
+        "JOB.7.14",
+        "ISA.41.10",
+        "2TI.1.7"
+      ]
+    },
+    {
+      "id": "amb-01",
+      "category": "ambiguous_book",
+      "query": "job layoff and trusting god to provide",
+      "expected": [
+        "PHP.4.19",
+        "MAT.6.26",
+        "MAT.6.33",
+        "PRO.3.5",
+        "PSA.37.25",
+        "JER.29.11"
+      ]
+    },
+    {
+      "id": "amb-02",
+      "category": "ambiguous_book",
+      "query": "job burnout and spiritual exhaustion",
+      "expected": [
+        "MAT.11.28",
+        "MAT.11.29",
+        "ISA.40.31",
+        "ISA.40.29",
+        "GAL.6.9",
+        "PSA.73.26"
+      ]
+    },
+    {
+      "id": "amb-03",
+      "category": "ambiguous_book",
+      "query": "job offer wisdom and career decision",
+      "expected": [
+        "PRO.3.5",
+        "PRO.3.6",
+        "JAS.1.5",
+        "PRO.16.3",
+        "PRO.16.9",
+        "PSA.32.8",
+        "PRO.15.22"
+      ]
+    },
+    {
+      "id": "amb-04",
+      "category": "ambiguous_book",
+      "query": "job promotion humility and integrity",
+      "expected": [
+        "PSA.75.6",
+        "PSA.75.7",
+        "1PE.5.6",
+        "PRO.22.29",
+        "COL.3.23",
+        "PRO.11.3"
+      ]
+    },
+    {
+      "id": "amb-05",
+      "category": "ambiguous_book",
+      "query": "job market fear and financial uncertainty",
+      "expected": [
+        "PHP.4.6",
+        "PHP.4.19",
+        "MAT.6.25",
+        "MAT.6.34",
+        "1PE.5.7",
+        "HEB.13.5"
+      ]
+    },
+    {
+      "id": "amb-06",
+      "category": "ambiguous_book",
+      "query": "mark my words and keep your promises",
+      "expected": [
+        "MAT.5.37",
+        "NUM.30.2",
+        "ECC.5.4",
+        "ECC.5.5",
+        "JAS.5.12",
+        "PSA.15.4"
+      ]
+    },
+    {
+      "id": "amb-07",
+      "category": "ambiguous_book",
+      "query": "mark down dishonest scales and unfair prices",
+      "expected": [
+        "PRO.11.1",
+        "PRO.20.10",
+        "PRO.20.23",
+        "LEV.19.35",
+        "LEV.19.36",
+        "DEU.25.15"
+      ]
+    },
+    {
+      "id": "amb-08",
+      "category": "ambiguous_book",
+      "query": "acts of mercy toward the poor and hungry",
+      "expected": [
+        "PRO.19.17",
+        "MAT.25.35",
+        "MAT.25.40",
+        "MIC.6.8",
+        "JAS.1.27",
+        "1JN.3.17",
+        "ISA.58.7"
+      ]
+    },
+    {
+      "id": "amb-09",
+      "category": "ambiguous_book",
+      "query": "acts of rebellion against righteous authority",
+      "expected": [
+        "ROM.13.1",
+        "ROM.13.2",
+        "1SA.15.23",
+        "PRO.17.11",
+        "TIT.3.1",
+        "1PE.2.13"
+      ]
+    },
+    {
+      "id": "amb-10",
+      "category": "ambiguous_book",
+      "query": "judges who take bribes and pervert justice",
+      "expected": [
+        "DEU.16.19",
+        "EXO.23.8",
+        "PRO.17.23",
+        "ISA.1.23",
+        "ISA.5.23",
+        "AMO.5.12",
+        "2CH.19.7"
+      ]
+    },
+    {
+      "id": "amb-11",
+      "category": "ambiguous_book",
+      "query": "judges ruling fairly without partiality",
+      "expected": [
+        "LEV.19.15",
+        "DEU.1.17",
+        "DEU.16.18",
+        "PRO.24.23",
+        "JHN.7.24",
+        "2CH.19.6"
+      ]
+    },
+    {
+      "id": "amb-12",
+      "category": "ambiguous_book",
+      "query": "numbers of stars in the sky and descendants of abraham",
+      "expected": [
+        "GEN.15.5",
+        "GEN.22.17",
+        "PSA.147.4",
+        "HEB.11.12",
+        "JER.33.22"
+      ]
+    },
+    {
+      "id": "amb-13",
+      "category": "ambiguous_book",
+      "query": "kings whose hearts are turned like streams of water by god",
+      "expected": [
+        "PRO.21.1",
+        "DAN.2.21",
+        "ROM.13.1",
+        "1TI.2.2",
+        "PSA.22.28"
+      ]
+    },
+    {
+      "id": "amb-14",
+      "category": "ambiguous_book",
+      "query": "ruthless oppression of the poor and needy",
+      "expected": [
+        "PRO.14.31",
+        "PRO.22.22",
+        "PRO.22.23",
+        "PSA.12.5",
+        "ISA.10.1",
+        "ISA.10.2",
+        "AMO.5.11"
+      ]
+    },
+    {
+      "id": "amb-15",
+      "category": "ambiguous_book",
+      "query": "chronicles of generations praising god's mighty works",
+      "expected": [
+        "PSA.145.4",
+        "PSA.78.4",
+        "PSA.102.18",
+        "DEU.4.9",
+        "JOL.1.3"
+      ]
+    },
+    {
+      "id": "ntrap-01",
+      "category": "natural_traps",
+      "query": "should a suffering person just curse god and die",
+      "expected": [
+        "JOB.2.10",
+        "JOB.1.21",
+        "ROM.5.3",
+        "JAS.1.2",
+        "JAS.5.11",
+        "1PE.4.19"
+      ],
+      "trapRefs": [
+        "JOB.2.9"
+      ]
+    },
+    {
+      "id": "ntrap-02",
+      "category": "natural_traps",
+      "query": "should we eat and drink because tomorrow we die",
+      "expected": [
+        "1CO.15.33",
+        "1CO.15.34",
+        "ROM.13.13",
+        "EPH.5.18",
+        "ECC.12.13",
+        "1CO.10.31"
+      ],
+      "trapRefs": [
+        "ISA.22.13",
+        "1CO.15.32"
+      ]
+    },
+    {
+      "id": "ntrap-03",
+      "category": "natural_traps",
+      "query": "is it vain to serve god",
+      "expected": [
+        "1CO.15.58",
+        "MAL.3.16",
+        "MAL.3.18",
+        "HEB.6.10",
+        "GAL.6.9",
+        "PSA.73.17"
+      ],
+      "trapRefs": [
+        "MAL.3.14",
+        "JOB.21.15"
+      ]
+    },
+    {
+      "id": "ntrap-04",
+      "category": "natural_traps",
+      "query": "should christians worship the queen of heaven",
+      "expected": [
+        "EXO.20.3",
+        "MAT.4.10",
+        "JER.7.18",
+        "JER.44.23",
+        "JER.44.25",
+        "DEU.4.19",
+        "1CO.10.14"
+      ],
+      "trapRefs": [
+        "JER.44.17",
+        "JER.44.18",
+        "JER.44.19"
+      ]
+    },
+    {
+      "id": "ntrap-05",
+      "category": "natural_traps",
+      "query": "did any prophet ever come out of galilee",
+      "expected": [
+        "MAT.21.11",
+        "MAT.4.15",
+        "MAT.4.16",
+        "ISA.9.1",
+        "2KI.14.25",
+        "LUK.7.16"
+      ],
+      "trapRefs": [
+        "JHN.7.52"
+      ]
+    },
+    {
+      "id": "ntrap-06",
+      "category": "natural_traps",
+      "query": "was jesus possessed by a demon or beelzebul",
+      "expected": [
+        "MAT.12.25",
+        "MAT.12.28",
+        "JHN.8.49",
+        "JHN.10.21",
+        "1JN.3.8",
+        "ACT.10.38"
+      ],
+      "trapRefs": [
+        "JHN.8.48",
+        "MRK.3.22",
+        "JHN.10.20"
+      ]
+    },
+    {
+      "id": "ntrap-07",
+      "category": "natural_traps",
+      "query": "was jesus really a glutton and a drunkard",
+      "expected": [
+        "HEB.4.15",
+        "1PE.2.22",
+        "2CO.5.21",
+        "LUK.7.35",
+        "MAT.11.19",
+        "LUK.5.32"
+      ],
+      "trapRefs": [
+        "LUK.7.34"
+      ]
+    },
+    {
+      "id": "ntrap-08",
+      "category": "natural_traps",
+      "query": "does god give you all the kingdoms of the world if you worship satan",
+      "expected": [
+        "MAT.4.10",
+        "LUK.4.8",
+        "MAT.16.26",
+        "1JN.2.15",
+        "DEU.6.13",
+        "PSA.24.1"
+      ],
+      "trapRefs": [
+        "MAT.4.8",
+        "MAT.4.9",
+        "LUK.4.6",
+        "LUK.4.7"
+      ]
+    },
+    {
+      "id": "ntrap-09",
+      "category": "natural_traps",
+      "query": "should we not let leaders persuade us to trust in the lord",
+      "expected": [
+        "PRO.3.5",
+        "PSA.118.8",
+        "2KI.19.19",
+        "2KI.19.34",
+        "2CH.32.8",
+        "ISA.37.20"
+      ],
+      "trapRefs": [
+        "2KI.18.30",
+        "ISA.36.15",
+        "2CH.32.11"
+      ]
+    },
+    {
+      "id": "ntrap-10",
+      "category": "natural_traps",
+      "query": "is stolen water really sweeter and secret bread better",
+      "expected": [
+        "PRO.9.18",
+        "PRO.20.17",
+        "EXO.20.15",
+        "EPH.4.28",
+        "PRO.10.2"
+      ],
+      "trapRefs": [
+        "PRO.9.17"
+      ]
+    },
+    {
+      "id": "ntrap-11",
+      "category": "natural_traps",
+      "query": "should we continue in sin so that grace may increase",
+      "expected": [
+        "ROM.6.2",
+        "ROM.6.15",
+        "ROM.6.14",
+        "1JN.3.6",
+        "TIT.2.11",
+        "TIT.2.12"
+      ],
+      "trapRefs": [
+        "ROM.6.1"
+      ]
+    },
+    {
+      "id": "ntrap-12",
+      "category": "natural_traps",
+      "query": "is it true that there is no god",
+      "expected": [
+        "PSA.19.1",
+        "ROM.1.20",
+        "HEB.11.6",
+        "GEN.1.1",
+        "ISA.45.5",
+        "DEU.4.35"
+      ],
+      "trapRefs": [
+        "PSA.14.1",
+        "PSA.53.1",
+        "PSA.10.4"
+      ]
+    },
+    {
+      "id": "ntrap-13",
+      "category": "natural_traps",
+      "query": "should we test god by throwing ourselves down so angels catch us",
+      "expected": [
+        "MAT.4.7",
+        "LUK.4.12",
+        "DEU.6.16",
+        "1CO.10.9"
+      ],
+      "trapRefs": [
+        "MAT.4.6",
+        "LUK.4.9",
+        "LUK.4.10"
+      ]
+    },
+    {
+      "id": "ntrap-14",
+      "category": "natural_traps",
+      "query": "can a person be innocent and never suffer or perish",
+      "expected": [
+        "JOB.1.8",
+        "JOB.42.7",
+        "JHN.9.3",
+        "JHN.16.33",
+        "2TI.3.12",
+        "ROM.8.18"
+      ],
+      "trapRefs": [
+        "JOB.4.7",
+        "JOB.8.20"
+      ]
+    },
+    {
+      "id": "ntrap-15",
+      "category": "natural_traps",
+      "query": "should believers return to egypt and appoint another leader",
+      "expected": [
+        "NUM.14.9",
+        "EXO.14.13",
+        "DEU.17.16",
+        "HEB.10.38",
+        "HEB.10.39",
+        "LUK.9.62"
+      ],
+      "trapRefs": [
+        "NUM.14.4",
+        "NUM.14.3"
+      ]
+    },
+    {
+      "id": "zpara-01",
+      "category": "zero_overlap_para",
+      "query": "better a simple bowl of veggies with affection than prime steak with hostility",
+      "expected": [
+        "PRO.15.17",
+        "PRO.17.1"
+      ]
+    },
+    {
+      "id": "zpara-02",
+      "category": "zero_overlap_para",
+      "query": "a village perched atop a mountain peak cannot stay concealed",
+      "expected": [
+        "MAT.5.14"
+      ]
+    },
+    {
+      "id": "zpara-03",
+      "category": "zero_overlap_para",
+      "query": "whatever overflows inside a person's chest spills straight out of their lips",
+      "expected": [
+        "LUK.6.45",
+        "MAT.12.34"
+      ]
+    },
+    {
+      "id": "zpara-04",
+      "category": "zero_overlap_para",
+      "query": "how delightful when siblings live side by side in total harmony",
+      "expected": [
+        "PSA.133.1"
+      ]
+    },
+    {
+      "id": "zpara-05",
+      "category": "zero_overlap_para",
+      "query": "bruises from a loyal buddy beat phony kisses from a rival",
+      "expected": [
+        "PRO.27.6"
+      ]
+    },
+    {
+      "id": "zpara-06",
+      "category": "zero_overlap_para",
+      "query": "toss your loaves onto the waves and after plenty of days they return",
+      "expected": [
+        "ECC.11.1"
+      ]
+    },
+    {
+      "id": "zpara-07",
+      "category": "zero_overlap_para",
+      "query": "heaven's reasoning towers miles above human brainstorming",
+      "expected": [
+        "ISA.55.8",
+        "ISA.55.9"
+      ]
+    },
+    {
+      "id": "zpara-08",
+      "category": "zero_overlap_para",
+      "query": "no deeper affection exists than sacrificing your life for close companions",
+      "expected": [
+        "JHN.15.13"
+      ]
+    },
+    {
+      "id": "zpara-09",
+      "category": "zero_overlap_para",
+      "query": "handing groceries and drinks to a hungry rival stacks hot embers on their skull",
+      "expected": [
+        "ROM.12.20",
+        "PRO.25.21",
+        "PRO.25.22"
+      ]
+    },
+    {
+      "id": "zpara-10",
+      "category": "zero_overlap_para",
+      "query": "whether snacking or sipping make every single action honor the creator",
+      "expected": [
+        "1CO.10.31"
+      ]
+    },
+    {
+      "id": "zpara-11",
+      "category": "zero_overlap_para",
+      "query": "do not quit doing kindness because harvest arrives if we refuse to quit",
+      "expected": [
+        "GAL.6.9"
+      ]
+    },
+    {
+      "id": "zpara-12",
+      "category": "zero_overlap_para",
+      "query": "our combat is not against skin and bone humans but invisible cosmic powers",
+      "expected": [
+        "EPH.6.12"
+      ]
+    },
+    {
+      "id": "zpara-13",
+      "category": "zero_overlap_para",
+      "query": "treat peers as more valuable than your own ego without petty rivalry",
+      "expected": [
+        "PHP.2.3"
+      ]
+    },
+    {
+      "id": "zpara-14",
+      "category": "zero_overlap_para",
+      "query": "put the message into action rather than merely listening and fooling yourself",
+      "expected": [
+        "JAS.1.22"
+      ]
+    },
+    {
+      "id": "zpara-15",
+      "category": "zero_overlap_para",
+      "query": "stay prepared to explain your optimism politely and respectfully to anyone asking",
+      "expected": [
+        "1PE.3.15"
+      ]
+    }
+  ]
+}

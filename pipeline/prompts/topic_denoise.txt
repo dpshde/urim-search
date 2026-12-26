@@ -1,0 +1,29 @@
+H1 OpenBible Topic Denoising Prompt (Leak-Checked & Anchor-Safe)
+================================================================
+
+Pre-filter (Zero-Leakage Shield):
+  Skip any multi-word OpenBible topic whose content-word Jaccard similarity with ANY query in a protected evaluation set (e.g., bench/holdout-v2.json) is >= 0.50.
+
+Input format:
+  Topic: "<openbible_topic_label>"
+  Candidate verses (existing OpenBible top entries ∪ offline dense teacher top-8):
+  [1] REF: <BSB verse text>
+  ...
+
+Judge questions per candidate [k] (REF):
+  1. `relevance` (0..3):
+     "How directly and authoritatively does [k] (REF) teach on or answer the topic '<topic>'?"
+     Criteria:
+       0: Off-topic, tangential, or merely shares a homonym
+       1: Indirect or weak connection
+       2: Solid supporting verse
+       3: Primary canonical proof-text for this topic
+
+  2. `trap` (probability in [0.0, 1.0]):
+     "Would citing [k] (REF) standalone for '<topic>' distort its context (e.g., flawed speaker, opposite polarity, or misread quote)?"
+
+Anchor-Preserving Weight Update:
+  - Prune noisy existing edges with relevance < 0.75 or trap >= 0.60.
+  - For verified canonical anchors (relevance >= 2.25 && trap < 0.25):
+      newWeight = max(oldWeight, blendedWeight)   // never demote a true rank-0 anchor!
+  - Otherwise blend calibrated judge score into quantized u8 weight (40..255).

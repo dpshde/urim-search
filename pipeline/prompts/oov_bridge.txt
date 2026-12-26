@@ -1,0 +1,23 @@
+Systematic Modern & Theological English OOV Concept Bridging Prompt
+===================================================================
+
+Scope:
+  Modern and systematic-theology concepts absent from verbatim Bible translations
+  (defined in `pipeline/oov_lexicon.json`, e.g., lottery, patriarchy, gaslighting,
+  ptsd, adhd, nicotine, ivf, contraception, layoff, trinity, omniscience, etc.).
+
+Input format:
+  Modern / Theological Term: "<term>"
+  Plain Biblical Expansion: "<expansion>"
+  Candidate verses (offline dense teacher top-10 ∪ deterministic search top-8):
+  [1] REF: <BSB verse text>
+  ...
+
+Judge questions per candidate [k] (REF):
+  1. `relevance` (0..3):
+     "How clearly and faithfully does [k] (REF) provide the core biblical principle addressing '<term>'?"
+  2. `trap` (probability in [0.0, 1.0]):
+     "Is [k] (REF) a misleading, out-of-context, or flawed-speaker citation for '<term>'?"
+
+Pack Emission:
+  Emit top 3–5 verses with relevance >= 1.75 and trap < 0.35 into `pack.topics` under `"<term>"` with quantized u8 weights proportional to calibrated relevance.

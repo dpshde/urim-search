@@ -1,0 +1,18 @@
+[package]
+name = "urim-cli"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+description = "Standalone offline CLI for urim-search — instant Scripture search, glass-box explain traces, and latency benchmarks."
+
+[[bin]]
+name = "urim"
+path = "src/main.rs"
+
+[dependencies]
+urim-search = { path = "../urim-search" }
+brotli-decompressor = "4"
+flate2 = { version = "1", default-features = false, features = ["rust_backend"] }

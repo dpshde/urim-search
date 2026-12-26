@@ -1,0 +1,2010 @@
+/// Zero-dependency, 0-ML `v6-Det` text normalization, stemming, synonym tables,
+/// Damerau-Levenshtein typo distance, anti-hijack book hints, and zero-DOM streaming
+/// `SearchPackV3` parser — 100% parity port of `crates/interleaf-core/src/search.rs`
+/// in zero-`std.Unsafe` Blood `0.0.23`.
+namespace urim_search
+
+// ---------------------------------------------------------------------------
+// Text Utilities & Folding
+// ---------------------------------------------------------------------------
+
+@inline
+pub fn ascii_lower_byte(b: u8) -> u8 {
+    if b >= 65u8 && b <= 90u8 { b + 32u8 } else { b }
+}
+
+@inline
+pub fn ascii_upper_byte(b: u8) -> u8 {
+    if b >= 97u8 && b <= 122u8 { b - 32u8 } else { b }
+}
+
+@inline
+pub fn is_ascii_alpha_byte(b: u8) -> bool {
+    (b >= 65u8 && b <= 90u8) || (b >= 97u8 && b <= 122u8)
+}
+
+@inline
+pub fn is_ascii_digit_byte(b: u8) -> bool {
+    b >= 48u8 && b <= 57u8
+}
+
+@inline
+pub fn is_ascii_alnum_byte(b: u8) -> bool {
+    is_ascii_alpha_byte(b) || is_ascii_digit_byte(b)
+}
+
+@inline
+pub fn is_ascii_ws_byte(b: u8) -> bool {
+    b == 32u8 || b == 9u8 || b == 10u8 || b == 13u8 || b == 12u8
+}
+
+@inline
+pub fn bytes_to_str_unchecked_ascii(xs: [u8]) -> str {
+    let s = try { std.bytes.to_str_ascii(xs)? } catch {
+        std.Malformed { .. } => std.text.from_utf8_lossy(xs)
+    }
+    move s
+}
+
+@inline
+pub fn str_to_ascii_lower(s: str) -> str {
+    let b: [u8] = s
+    let n = b.len()
+    let has_upper: bool = false
+    let i: u64 = 0
+    while i < n {
+        if b[i] >= 65u8 && b[i] <= 90u8 {
+            has_upper = true
+            break
+        }
+        i += 1
+    }
+    if !has_upper { return s.clone() }
+    let out = std.bytes.Bytes.with_capacity(n)
+    let j: u64 = 0
+    while j < n {
+        out.push_byte(ascii_lower_byte(b[j]))
+        j += 1
+    }
+    bytes_to_str_unchecked_ascii(out.view_of())
+}
+
+@inline
+pub fn str_to_ascii_upper(s: str) -> str {
+    let b: [u8] = s
+    let n = b.len()
+    let has_lower: bool = false
+    let i: u64 = 0
+    while i < n {
+        if b[i] >= 97u8 && b[i] <= 122u8 {
+            has_lower = true
+            break
+        }
+        i += 1
+    }
+    if !has_lower { return s.clone() }
+    let out = std.bytes.Bytes.with_capacity(n)
+    let j: u64 = 0
+    while j < n {
+        out.push_byte(ascii_upper_byte(b[j]))
+        j += 1
+    }
+    bytes_to_str_unchecked_ascii(out.view_of())
+}
+
+@inline
+fn fold_latin_scalar(ch: u32) -> u8 {
+    if ch < 128u32 {
+        let b = ch.to_u8()
+        if is_ascii_alnum_byte(b) { return ascii_lower_byte(b) }
+        return 0u8
+    }
+    match ch {
+        0xC0u32 | 0xC1u32 | 0xC2u32 | 0xC3u32 | 0xC4u32 | 0xC5u32
+        | 0xE0u32 | 0xE1u32 | 0xE2u32 | 0xE3u32 | 0xE4u32 | 0xE5u32
+        | 0x100u32 | 0x101u32 => 97u8, // 'a'
+        0xC7u32 | 0xE7u32 => 99u8, // 'c'
+        0xC8u32 | 0xC9u32 | 0xCAu32 | 0xCBu32
+        | 0xE8u32 | 0xE9u32 | 0xEAu32 | 0xEBu32
+        | 0x112u32 | 0x113u32 => 101u8, // 'e'
+        0xCCu32 | 0xCDu32 | 0xCEu32 | 0xCFu32
+        | 0xECu32 | 0xEDu32 | 0xEEu32 | 0xEFu32
+        | 0x12Au32 | 0x12Bu32 => 105u8, // 'i'
+        0xD1u32 | 0xF1u32 => 110u8, // 'n'
+        0xD2u32 | 0xD3u32 | 0xD4u32 | 0xD5u32 | 0xD6u32 | 0xD8u32
+        | 0xF2u32 | 0xF3u32 | 0xF4u32 | 0xF5u32 | 0xF6u32 | 0xF8u32
+        | 0x14Cu32 | 0x14Du32 => 111u8, // 'o'
+        0xD9u32 | 0xDAu32 | 0xDBu32 | 0xDCu32
+        | 0xF9u32 | 0xFAu32 | 0xFBu32 | 0xFCu32
+        | 0x16Au32 | 0x16Bu32 => 117u8, // 'u'
+        0xDDu32 | 0xFDu32 | 0xFFu32 => 121u8, // 'y'
+        _ => 0u8,
+    }
+}
+
+/// Normalizes `input` into `out` (appending ASCII lowercase alnum tokens separated by single spaces).
+/// Returns the token count (saturating u16). Exact parity with `search.rs::normalize_text_into`.
+pub fn normalize_text_bytes_into(input: [u8], mut out: std.bytes.Bytes) -> u16 {
+    let start_len = out.len()
+    let prev_space: bool = true
+    let tokens: u32 = 0
+    let n = input.len()
+    let is_ascii: bool = true
+    let k: u64 = 0
+    while k < n {
+        if input[k] >= 128u8 {
+            is_ascii = false
+            break
+        }
+        k += 1
+    }
+    if is_ascii {
+        let i: u64 = 0
+        while i < n {
+            let b = input[i]
+            if b == 39u8 || b == 96u8 { // '\'' or '`'
+                i += 1
+                continue
+            }
+            if is_ascii_alnum_byte(b) {
+                if prev_space {
+                    if tokens < 65535u32 { tokens += 1 }
+                    prev_space = false
+                }
+                out.push_byte(ascii_lower_byte(b))
+            } else if !prev_space {
+                out.push_byte(32u8)
+                prev_space = true
+            }
+            i += 1
+        }
+    } else {
+        let s = bytes_to_str_unchecked_ascii(input)
+        let pos: u64 = 0
+        let slen = s.len()
+        while pos < slen {
+            let dec = std.text.decode_char(s, pos)
+            let ch: u32 = dec.c
+            let step: u64 = if dec.len > 0u64 { dec.len } else { 1u64 }
+            pos += step
+            if ch == 39u32 || ch == 96u32 || ch == 0x2018u32 || ch == 0x2019u32 {
+                continue
+            }
+            if ch >= 0x0300u32 && ch <= 0x036Fu32 {
+                continue
+            }
+            let folded = fold_latin_scalar(ch)
+            if folded != 0u8 {
+                if prev_space {
+                    if tokens < 65535u32 { tokens += 1 }
+                    prev_space = false
+                }
+                out.push_byte(folded)
+            } else if !prev_space {
+                out.push_byte(32u8)
+                prev_space = true
+            }
+        }
+    }
+    if out.len() > start_len && out.view_of()[out.len() - 1] == 32u8 {
+        out.truncate(out.len() - 1u64)
+    }
+    tokens.to_u16()
+}
+
+pub fn normalize_text(input: str) -> str {
+    let b: [u8] = input
+    let out = std.bytes.Bytes.with_capacity(b.len())
+    let _ = normalize_text_bytes_into(b, mut out)
+    bytes_to_str_unchecked_ascii(out.view_of())
+}
+
+/// Appends `" <norm> "` into a flat `Vec<u8>` pool, returning `(off, len, token_count)`.
+@derive(Copy)
+pub struct PaddedSpan {
+    pub off: u32,
+    pub len: u16,
+    pub tokens: u16,
+}
+
+pub fn append_normalized_padded(input: [u8], mut pool: Vec<u8>, mut scratch: std.bytes.Bytes) -> PaddedSpan {
+    scratch.clear()
+    scratch.push_byte(32u8)
+    let tc = normalize_text_bytes_into(input, mut scratch)
+    scratch.push_byte(32u8)
+    let off = pool.len().to_u32()
+    let sv = scratch.view_of()
+    let slen = sv.len()
+    let i: u64 = 0
+    while i < slen {
+        pool.push(sv[i])
+        i += 1
+    }
+    PaddedSpan { off, len: slen.to_u16(), tokens: tc }
+}
+
+pub fn raw_tokens(input: str) -> Vec<str> {
+    let norm = normalize_text(input)
+    let out: Vec<str> = Vec.new()
+    if norm.is_empty() { return out }
+    let b: [u8] = norm
+    let n = b.len()
+    let i: u64 = 0
+    while i < n {
+        let start = i
+        while i < n && b[i] != 32u8 { i += 1 }
+        if i - start >= 2u64 {
+            out.push(bytes_to_str_unchecked_ascii(b[start..i]))
+        }
+        i += 1
+    }
+    out
+}
+
+// ---------------------------------------------------------------------------
+// Stopwords, Deity, Phrase-Skip, Numbers, Irregular Stems & Stemmer
+// ---------------------------------------------------------------------------
+
+pub fn is_stopword(s: str) -> bool {
+    match s {
+        "a" | "an" | "the" | "and" | "or" | "for" | "of" | "to" | "in" | "on" | "at" | "by" | "as"
+        | "is" | "it" | "be" | "am" | "are" | "was" | "were" | "been" | "being" | "do" | "does" | "did"
+        | "has" | "have" | "had" | "that" | "this" | "these" | "those" | "with" | "from" | "into"
+        | "you" | "your" | "yours" | "we" | "our" | "us" | "me" | "my" | "he" | "him" | "his" | "she"
+        | "her" | "they" | "them" | "their" | "its" | "who" | "whom" | "what" | "which" | "where"
+        | "when" | "why" | "how" | "will" | "would" | "could" | "should" | "can" | "may" | "might"
+        | "shall" | "must" | "but" | "if" | "so" | "than" | "then" | "there" | "here" | "about"
+        | "very" | "just" | "also" | "more" | "most" | "much" | "some" | "any" | "only" | "even"
+        | "up" | "down" | "out" | "over" | "under" | "off" | "too" | "not" | "no" | "nor" | "dont"
+        | "didnt" | "doesnt" | "cant" | "wont" | "isnt" | "arent" | "bible" | "verse" | "scripture"
+        | "something" | "pretty" | "sure" | "really" | "actually" | "someone" | "people" | "guy"
+        | "stuff" | "make" | "makes" | "made" | "let" | "lets" | "get" | "gets" | "got" | "going"
+        | "say" | "says" | "said" | "like" | "dealing" | "feeling" | "feel"
+        | "finding" | "staying" | "overcoming" | "controlling" | "because" | "through" | "god"
+        | "lord" | "christ" | "jesus" | "caps" | "chapter" | "somewhere" | "near" | "end" => true,
+        _ => false,
+    }
+}
+
+pub fn is_query_stopword(s: str) -> bool {
+    match s {
+        "verses" | "passage" | "passages" | "chapters" | "mean" | "means" | "meaning"
+        | "according" | "biblical" | "shouldnt" | "wouldnt" | "couldnt"
+        | "havent" | "hasnt" | "hadnt" | "wasnt" | "werent" => true,
+        _ => is_stopword(s),
+    }
+}
+
+@inline
+pub fn is_deity_term(s: str) -> bool {
+    match s {
+        "god" | "lord" | "jesus" | "christ" => true,
+        _ => false,
+    }
+}
+
+@inline
+pub fn is_phrase_skip(s: str) -> bool {
+    match s {
+        "the" | "and" | "of" | "in" | "on" | "at" | "by" | "as" | "is" | "for" | "with" | "from"
+        | "that" | "this" | "a" | "an" | "to" => true,
+        _ => false,
+    }
+}
+
+pub fn number_word_equiv(s: str) -> Option<str> {
+    match s {
+        "one" => .Some("1"),
+        "two" => .Some("2"),
+        "three" => .Some("3"),
+        "four" => .Some("4"),
+        "five" => .Some("5"),
+        "six" => .Some("6"),
+        "seven" => .Some("7"),
+        "eight" => .Some("8"),
+        "nine" => .Some("9"),
+        "ten" => .Some("10"),
+        "twelve" => .Some("12"),
+        _ => .None,
+    }
+}
+
+fn irregular_stem(w: str) -> Option<str> {
+    match w {
+        "wept" | "weeping" => .Some("weep"),
+        "cried" | "crying" | "cries" => .Some("cry"),
+        "died" | "dying" | "dies" => .Some("die"),
+        "struck" | "stricken" | "strikes" | "striking" => .Some("strik"),
+        "forgave" | "forgiven" | "forgiving" => .Some("forgiv"),
+        "built" | "building" => .Some("build"),
+        "laid" | "laying" => .Some("lay"),
+        "knew" | "known" | "knowing" => .Some("know"),
+        "spoke" | "spoken" | "speaking" => .Some("speak"),
+        "wrote" | "written" | "writing" => .Some("writ"),
+        "fell" | "fallen" | "falling" => .Some("fall"),
+        "gave" | "given" | "giving" => .Some("giv"),
+        "took" | "taken" | "taking" => .Some("tak"),
+        "came" | "coming" => .Some("com"),
+        "saw" | "seen" | "seeing" => .Some("see"),
+        "heard" | "hearing" => .Some("hear"),
+        "taught" | "teaching" => .Some("teach"),
+        "thought" | "thinking" => .Some("think"),
+        "brought" | "bringing" => .Some("bring"),
+        "sought" | "seeking" => .Some("seek"),
+        "fought" | "fighting" => .Some("fight"),
+        "blew" | "blown" => .Some("blow"),
+        "swam" | "swimming" => .Some("swim"),
+        "denied" | "denies" | "denying" => .Some("deny"),
+        "replied" | "replies" => .Some("reply"),
+        "worried" | "worries" | "worrying" => .Some("worry"),
+        "anxious" => .Some("anxiou"),
+        "anxiety" => .Some("anxiety"),
+        "children" => .Some("child"),
+        "men" => .Some("man"),
+        "women" => .Some("woman"),
+        "feet" => .Some("foot"),
+        "wolves" => .Some("wolf"),
+        "lives" => .Some("lif"),
+        _ => .None,
+    }
+}
+
+fn is_protected_word(w: str) -> bool {
+    match w {
+        "nothing" | "anything" | "everything" | "something" | "morning" | "evening"
+        | "spring" | "string" | "king" | "bring" | "sing" | "wing" | "ring" | "thing"
+        | "this" | "his" | "jesus" | "moses" | "judas" | "thomas" | "barnabas" | "silas"
+        | "lucas" | "titus" | "festus" | "pilate" | "blessing" | "offering" | "suffering"
+        | "understanding" | "beginning" | "darkness" | "kindness" | "weakness" | "goodness"
+        | "righteousness" | "forgiveness" | "loneliness" | "happiness" | "sadness" | "boldness"
+        | "gentleness" | "meekness" | "stillness" | "witness" => true,
+        _ => false,
+    }
+}
+
+pub fn stem(word: str) -> str {
+    let wlen = word.len()
+    if wlen <= 2u64 { return word.clone() }
+    if irregular_stem(word) is .Some(irr) { return irr }
+    match word {
+        "nothing" | "anything" | "everything" | "something" | "this" | "his" => return word.clone(),
+        _ => (),
+    }
+    if word.ends_with("iness") && wlen > 6u64 {
+        let base: [u8] = word
+        let out = std.bytes.Bytes.with_capacity(wlen - 4u64)
+        out.push_bytes(base[0..wlen - 5u64])
+        out.push_byte(121u8) // 'y'
+        return bytes_to_str_unchecked_ascii(out.view_of())
+    }
+    let wb: [u8] = word
+    let end: u64 = wlen
+    if word.ends_with("ness") && wlen > 6u64 {
+        end = wlen - 4u64
+    } else if word.ends_with("ment") && wlen > 6u64 {
+        end = wlen - 4u64
+    } else if word.ends_with("ings") && wlen > 6u64 && !is_protected_word(word) {
+        end = wlen - 4u64
+    } else if word.ends_with("ing") && wlen > 5u64 && !is_protected_word(word) {
+        let blen = wlen - 3u64
+        end = if blen >= 3u64 && wb[blen - 1] == wb[blen - 2] { blen - 1u64 } else { blen }
+    } else if word.ends_with("ied") && wlen > 4u64 {
+        let out = std.bytes.Bytes.with_capacity(wlen - 2u64)
+        out.push_bytes(wb[0..wlen - 3u64])
+        out.push_byte(121u8)
+        return bytes_to_str_unchecked_ascii(out.view_of())
+    } else if word.ends_with("ies") && wlen > 4u64 {
+        let out = std.bytes.Bytes.with_capacity(wlen - 2u64)
+        out.push_bytes(wb[0..wlen - 3u64])
+        out.push_byte(121u8)
+        return bytes_to_str_unchecked_ascii(out.view_of())
+    } else if word.ends_with("ed") && wlen > 4u64 {
+        let blen = wlen - 2u64
+        end = if blen >= 3u64 && wb[blen - 1] == wb[blen - 2] { blen - 1u64 } else { blen }
+    } else if word.ends_with("es") && wlen > 4u64
+        && (word.ends_with("shes") || word.ends_with("ches") || word.ends_with("xes")
+            || word.ends_with("zes") || word.ends_with("ses"))
+    {
+        end = wlen - 2u64
+    } else if wb[wlen - 1] == 115u8 && wlen > 3u64
+        && !word.ends_with("ss") && !word.ends_with("us")
+        && !word.ends_with("is") && !word.ends_with("ous")
+    {
+        end = wlen - 1u64
+    }
+
+    if end >= 4u64 && wb[end - 1] == 101u8 { // 'e'
+        let prev = wb[end - 2]
+        // Not "ee", "ye", "oe" and prev not a/e/i/o/u
+        if prev != 101u8 && prev != 121u8 && prev != 111u8
+            && prev != 97u8 && prev != 105u8 && prev != 117u8
+        {
+            end -= 1u64
+        }
+    }
+    if end == wlen { return word.clone() }
+    bytes_to_str_unchecked_ascii(wb[0..end])
+}
+
+pub fn content_tokens(input: str, keep_deity: bool) -> Vec<str> {
+    let raws = raw_tokens(input)
+    let out: Vec<str> = Vec.new()
+    let i: u64 = 0
+    while i < raws.len() {
+        let raw = raws[i]
+        if raw.len() >= 2u64 && (!is_stopword(raw) || (keep_deity && is_deity_term(raw))) {
+            let st = stem(raw)
+            if st.len() >= 2u64 && (!is_stopword(st) || (keep_deity && is_deity_term(st))) {
+                out.push(move st)
+            }
+        }
+        i += 1
+    }
+    out
+}
+
+pub fn damerau_distance(a: str, b: str, max_d: u64) -> u64 {
+    let ab: [u8] = a
+    let bb: [u8] = b
+    let n = ab.len()
+    let m = bb.len()
+    let diff = if n >= m { n - m } else { m - n }
+    if diff > max_d { return max_d + 1u64 }
+    if n == m && a == b { return 0u64 }
+    if n >= 63u64 || m >= 63u64 { return max_d + 1u64 }
+
+    let prev2: [u16; 64] = [0u16; 64]
+    let prev1: [u16; 64] = [0u16; 64]
+    let curr: [u16; 64] = [0u16; 64]
+    let j0: u64 = 0
+    while j0 <= m {
+        prev1[j0] = j0.to_u16()
+        j0 += 1
+    }
+    let i: u64 = 1
+    while i <= n {
+        curr[0] = i.to_u16()
+        let row_min: u16 = i.to_u16()
+        let ai = ab[i - 1]
+        let ai_prev: u8 = if i > 1u64 { ab[i - 2] } else { 0u8 }
+        let j: u64 = 1
+        while j <= m {
+            let bj = bb[j - 1]
+            let cost: u16 = if ai != bj { 1u16 } else { 0u16 }
+            let val: u16 = prev1[j] + 1u16
+            let ins: u16 = curr[j - 1] + 1u16
+            let sub: u16 = prev1[j - 1] + cost
+            if ins < val { val = ins }
+            if sub < val { val = sub }
+            if i > 1u64 && j > 1u64 && ai == bb[j - 2] && ai_prev == bj {
+                let trans: u16 = prev2[j - 2] + cost
+                if trans < val { val = trans }
+            }
+            curr[j] = val
+            if val < row_min { row_min = val }
+            j += 1
+        }
+        if row_min.to_u64() > max_d { return max_d + 1u64 }
+        let c: u64 = 0
+        while c <= m {
+            prev2[c] = prev1[c]
+            prev1[c] = curr[c]
+            c += 1
+        }
+        i += 1
+    }
+    prev1[m].to_u64()
+}
+
+// ---------------------------------------------------------------------------
+// Spoken Phrasals, Who/What Query & Book Hint Extraction
+// ---------------------------------------------------------------------------
+
+pub fn detect_spoken_phrasals(norm_rem: str) -> Vec<str> {
+    let words: Vec<str> = Vec.new()
+    let b: [u8] = norm_rem
+    let n = b.len()
+    let i: u64 = 0
+    while i < n {
+        while i < n && b[i] == 32u8 { i += 1 }
+        let start = i
+        while i < n && b[i] != 32u8 { i += 1 }
+        if i > start { words.push(bytes_to_str_unchecked_ascii(b[start..i])) }
+    }
+    let out: Vec<str> = Vec.new()
+    let nw = words.len()
+    // 1. let [w] down -> disappoint
+    let has_let_down: bool = false
+    let k: u64 = 0
+    while k < nw {
+        if words[k] == "let"
+            && ((k + 1 < nw && words[k + 1] == "down") || (k + 2 < nw && words[k + 2] == "down"))
+        {
+            has_let_down = true
+            break
+        }
+        k += 1
+    }
+    if has_let_down { out.push("disappoint") }
+
+    let has_give_up: bool = false
+    let has_turns_out: bool = false
+    let has_blew_mess: bool = false
+    let has_pay_back: bool = false
+    let has_get_mad: bool = false
+    let has_calm_down: bool = false
+    let j: u64 = 0
+    while j + 1 < nw {
+        let w0 = words[j]
+        let w1 = words[j + 1]
+        if (w0 == "give" || w0 == "giving") && w1 == "up" { has_give_up = true }
+        if (w0 == "turn" || w0 == "turns") && w1 == "out" { has_turns_out = true }
+        if (w0 == "blew" && w1 == "it") || ((w0 == "mess" || w0 == "messed" || w0 == "messes") && w1 == "up") {
+            has_blew_mess = true
+        }
+        if w0 == "pay" && w1 == "back" { has_pay_back = true }
+        if w0 == "get" && w1 == "mad" { has_get_mad = true }
+        if (w0 == "calm" || w0 == "calms") && w1 == "down" { has_calm_down = true }
+        j += 1
+    }
+    if has_give_up { out.push("weary") }
+    if has_turns_out { out.push("good") }
+    if has_blew_mess { out.push("sin") }
+    if has_pay_back { out.push("avenge") }
+    if has_get_mad { out.push("anger") }
+    if has_calm_down { out.push("calm") }
+    out
+}
+
+pub fn is_evaluative_question(raw: str) -> bool {
+    let norm = normalize_text(raw)
+    if norm.is_empty() { return false }
+    let has_qmark = raw.contains("?")
+    let toks = raw_tokens(norm)
+    if toks.is_empty() { return false }
+    let w0 = toks[0]
+    let w1 = if toks.len() >= 2u64 { toks[1] } else { "" }
+    if match w0 { "should" | "can" | "could" | "may" | "must" | "why" => true, _ => false } {
+        return true
+    }
+    if w0 == "is" && match w1 {
+        "it" | "there" | "god" | "jesus" | "christ" | "serving" | "praying" | "sin" | "a" | "an" | "the" => true,
+        _ => false,
+    } { return true }
+    if w0 == "are" && match w1 { "we" | "christians" | "men" | "women" | "all" | "there" => true, _ => false } { return true }
+    if w0 == "was" && match w1 { "jesus" | "paul" | "david" | "god" | "it" | "there" => true, _ => false } { return true }
+    if w0 == "were" && (w1 == "there" || w1 == "the") { return true }
+    if w0 == "does" && match w1 { "god" | "the" | "jesus" | "scripture" | "praying" | "it" => true, _ => false } { return true }
+    if w0 == "do" && match w1 { "christians" | "we" | "you" | "people" => true, _ => false } { return true }
+    if w0 == "did" && match w1 { "god" | "jesus" | "any" | "the" => true, _ => false } { return true }
+    if w0 == "what" && (w1 == "does" || w1 == "did" || w1 == "should") { return true }
+    has_qmark && match w0 {
+        "is" | "are" | "was" | "were" | "do" | "does" | "did" | "will" | "would" | "how" | "what" => true,
+        _ => false,
+    }
+}
+
+pub fn has_incompatible_abstract_suffix(raw: str, cand: str) -> bool {
+    let sufs: [str; 9] = ["archy", "cracy", "ology", "phobia", "pathy", "graphy", "metry", "ism", "cide"]
+    let i: u64 = 0
+    while i < 9u64 {
+        let s = sufs[i]
+        if raw.ends_with(s) && !cand.ends_with(s) { return true }
+        i += 1
+    }
+    false
+}
+
+pub fn is_who_what_query(raw: str) -> bool {
+    let b: [u8] = raw
+    let n = b.len()
+    let i: u64 = 0
+    while i < n && is_ascii_ws_byte(b[i]) { i += 1 }
+    let s1 = i
+    while i < n && !is_ascii_ws_byte(b[i]) { i += 1 }
+    let e1 = i
+    if e1 == s1 { return false }
+    while i < n && is_ascii_ws_byte(b[i]) { i += 1 }
+    let s2 = i
+    while i < n && !is_ascii_ws_byte(b[i]) { i += 1 }
+    let e2 = i
+    if e2 == s2 { return false }
+    while i < n && is_ascii_ws_byte(b[i]) { i += 1 }
+    if i >= n { return false }
+    let f = str_to_ascii_lower(bytes_to_str_unchecked_ascii(b[s1..e1]))
+    let s = str_to_ascii_lower(bytes_to_str_unchecked_ascii(b[s2..e2]))
+    let ok1 = match f { "who" | "what" | "where" => true, _ => false }
+    let ok2 = match s { "is" | "was" | "were" | "are" => true, _ => false }
+    ok1 && ok2
+}
+
+// Book alias table (matches search.rs::BOOK_ALIASES exact order for fuzzy tie-breaking)
+pub struct BookAliasEntry {
+    pub name: str,
+    pub code1: str,
+    pub code2: str,
+}
+
+const SEARCH_BOOK_ALIASES: [BookAliasEntry; 159] = [
+    BookAliasEntry { name: "genesis", code1: "GEN", code2: "" },
+    BookAliasEntry { name: "gen", code1: "GEN", code2: "" },
+    BookAliasEntry { name: "exodus", code1: "EXO", code2: "" },
+    BookAliasEntry { name: "exod", code1: "EXO", code2: "" },
+    BookAliasEntry { name: "ex", code1: "EXO", code2: "" },
+    BookAliasEntry { name: "leviticus", code1: "LEV", code2: "" },
+    BookAliasEntry { name: "lev", code1: "LEV", code2: "" },
+    BookAliasEntry { name: "numbers", code1: "NUM", code2: "" },
+    BookAliasEntry { name: "num", code1: "NUM", code2: "" },
+    BookAliasEntry { name: "deuteronomy", code1: "DEU", code2: "" },
+    BookAliasEntry { name: "deut", code1: "DEU", code2: "" },
+    BookAliasEntry { name: "joshua", code1: "JOS", code2: "" },
+    BookAliasEntry { name: "josh", code1: "JOS", code2: "" },
+    BookAliasEntry { name: "judges", code1: "JDG", code2: "" },
+    BookAliasEntry { name: "judg", code1: "JDG", code2: "" },
+    BookAliasEntry { name: "ruth", code1: "RUT", code2: "" },
+    BookAliasEntry { name: "1 samuel", code1: "1SA", code2: "" },
+    BookAliasEntry { name: "1samuel", code1: "1SA", code2: "" },
+    BookAliasEntry { name: "1sam", code1: "1SA", code2: "" },
+    BookAliasEntry { name: "1sa", code1: "1SA", code2: "" },
+    BookAliasEntry { name: "2 samuel", code1: "2SA", code2: "" },
+    BookAliasEntry { name: "2samuel", code1: "2SA", code2: "" },
+    BookAliasEntry { name: "2sam", code1: "2SA", code2: "" },
+    BookAliasEntry { name: "2sa", code1: "2SA", code2: "" },
+    BookAliasEntry { name: "samuel", code1: "1SA", code2: "2SA" },
+    BookAliasEntry { name: "1 kings", code1: "1KI", code2: "" },
+    BookAliasEntry { name: "1kings", code1: "1KI", code2: "" },
+    BookAliasEntry { name: "1kgs", code1: "1KI", code2: "" },
+    BookAliasEntry { name: "1ki", code1: "1KI", code2: "" },
+    BookAliasEntry { name: "2 kings", code1: "2KI", code2: "" },
+    BookAliasEntry { name: "2kings", code1: "2KI", code2: "" },
+    BookAliasEntry { name: "2kgs", code1: "2KI", code2: "" },
+    BookAliasEntry { name: "2ki", code1: "2KI", code2: "" },
+    BookAliasEntry { name: "kings", code1: "1KI", code2: "2KI" },
+    BookAliasEntry { name: "1 chronicles", code1: "1CH", code2: "" },
+    BookAliasEntry { name: "1chronicles", code1: "1CH", code2: "" },
+    BookAliasEntry { name: "1chr", code1: "1CH", code2: "" },
+    BookAliasEntry { name: "1ch", code1: "1CH", code2: "" },
+    BookAliasEntry { name: "2 chronicles", code1: "2CH", code2: "" },
+    BookAliasEntry { name: "2chronicles", code1: "2CH", code2: "" },
+    BookAliasEntry { name: "2chr", code1: "2CH", code2: "" },
+    BookAliasEntry { name: "2ch", code1: "2CH", code2: "" },
+    BookAliasEntry { name: "chronicles", code1: "1CH", code2: "2CH" },
+    BookAliasEntry { name: "ezra", code1: "EZR", code2: "" },
+    BookAliasEntry { name: "nehemiah", code1: "NEH", code2: "" },
+    BookAliasEntry { name: "neh", code1: "NEH", code2: "" },
+    BookAliasEntry { name: "esther", code1: "EST", code2: "" },
+    BookAliasEntry { name: "esth", code1: "EST", code2: "" },
+    BookAliasEntry { name: "job", code1: "JOB", code2: "" },
+    BookAliasEntry { name: "psalms", code1: "PSA", code2: "" },
+    BookAliasEntry { name: "psalm", code1: "PSA", code2: "" },
+    BookAliasEntry { name: "psa", code1: "PSA", code2: "" },
+    BookAliasEntry { name: "ps", code1: "PSA", code2: "" },
+    BookAliasEntry { name: "proverbs", code1: "PRO", code2: "" },
+    BookAliasEntry { name: "prov", code1: "PRO", code2: "" },
+    BookAliasEntry { name: "pro", code1: "PRO", code2: "" },
+    BookAliasEntry { name: "ecclesiastes", code1: "ECC", code2: "" },
+    BookAliasEntry { name: "eccl", code1: "ECC", code2: "" },
+    BookAliasEntry { name: "ecc", code1: "ECC", code2: "" },
+    BookAliasEntry { name: "song of solomon", code1: "SNG", code2: "" },
+    BookAliasEntry { name: "song of songs", code1: "SNG", code2: "" },
+    BookAliasEntry { name: "canticles", code1: "SNG", code2: "" },
+    BookAliasEntry { name: "isaiah", code1: "ISA", code2: "" },
+    BookAliasEntry { name: "isa", code1: "ISA", code2: "" },
+    BookAliasEntry { name: "jeremiah", code1: "JER", code2: "" },
+    BookAliasEntry { name: "jer", code1: "JER", code2: "" },
+    BookAliasEntry { name: "lamentations", code1: "LAM", code2: "" },
+    BookAliasEntry { name: "lam", code1: "LAM", code2: "" },
+    BookAliasEntry { name: "ezekiel", code1: "EZK", code2: "" },
+    BookAliasEntry { name: "ezek", code1: "EZK", code2: "" },
+    BookAliasEntry { name: "daniel", code1: "DAN", code2: "" },
+    BookAliasEntry { name: "dan", code1: "DAN", code2: "" },
+    BookAliasEntry { name: "hosea", code1: "HOS", code2: "" },
+    BookAliasEntry { name: "hos", code1: "HOS", code2: "" },
+    BookAliasEntry { name: "joel", code1: "JOL", code2: "" },
+    BookAliasEntry { name: "amos", code1: "AMO", code2: "" },
+    BookAliasEntry { name: "obadiah", code1: "OBA", code2: "" },
+    BookAliasEntry { name: "obad", code1: "OBA", code2: "" },
+    BookAliasEntry { name: "jonah", code1: "JON", code2: "" },
+    BookAliasEntry { name: "micah", code1: "MIC", code2: "" },
+    BookAliasEntry { name: "nahum", code1: "NAM", code2: "" },
+    BookAliasEntry { name: "habakkuk", code1: "HAB", code2: "" },
+    BookAliasEntry { name: "hab", code1: "HAB", code2: "" },
+    BookAliasEntry { name: "zephaniah", code1: "ZEP", code2: "" },
+    BookAliasEntry { name: "zeph", code1: "ZEP", code2: "" },
+    BookAliasEntry { name: "haggai", code1: "HAG", code2: "" },
+    BookAliasEntry { name: "hag", code1: "HAG", code2: "" },
+    BookAliasEntry { name: "zechariah", code1: "ZEC", code2: "" },
+    BookAliasEntry { name: "zech", code1: "ZEC", code2: "" },
+    BookAliasEntry { name: "malachi", code1: "MAL", code2: "" },
+    BookAliasEntry { name: "mal", code1: "MAL", code2: "" },
+    BookAliasEntry { name: "matthew", code1: "MAT", code2: "" },
+    BookAliasEntry { name: "matt", code1: "MAT", code2: "" },
+    BookAliasEntry { name: "mt", code1: "MAT", code2: "" },
+    BookAliasEntry { name: "mark", code1: "MRK", code2: "" },
+    BookAliasEntry { name: "mk", code1: "MRK", code2: "" },
+    BookAliasEntry { name: "luke", code1: "LUK", code2: "" },
+    BookAliasEntry { name: "lk", code1: "LUK", code2: "" },
+    BookAliasEntry { name: "john", code1: "JHN", code2: "" },
+    BookAliasEntry { name: "jn", code1: "JHN", code2: "" },
+    BookAliasEntry { name: "acts", code1: "ACT", code2: "" },
+    BookAliasEntry { name: "romans", code1: "ROM", code2: "" },
+    BookAliasEntry { name: "rom", code1: "ROM", code2: "" },
+    BookAliasEntry { name: "1 corinthians", code1: "1CO", code2: "" },
+    BookAliasEntry { name: "1corinthians", code1: "1CO", code2: "" },
+    BookAliasEntry { name: "1cor", code1: "1CO", code2: "" },
+    BookAliasEntry { name: "1co", code1: "1CO", code2: "" },
+    BookAliasEntry { name: "2 corinthians", code1: "2CO", code2: "" },
+    BookAliasEntry { name: "2corinthians", code1: "2CO", code2: "" },
+    BookAliasEntry { name: "2cor", code1: "2CO", code2: "" },
+    BookAliasEntry { name: "2co", code1: "2CO", code2: "" },
+    BookAliasEntry { name: "corinthians", code1: "1CO", code2: "2CO" },
+    BookAliasEntry { name: "galatians", code1: "GAL", code2: "" },
+    BookAliasEntry { name: "gal", code1: "GAL", code2: "" },
+    BookAliasEntry { name: "ephesians", code1: "EPH", code2: "" },
+    BookAliasEntry { name: "eph", code1: "EPH", code2: "" },
+    BookAliasEntry { name: "philippians", code1: "PHP", code2: "" },
+    BookAliasEntry { name: "phil", code1: "PHP", code2: "" },
+    BookAliasEntry { name: "php", code1: "PHP", code2: "" },
+    BookAliasEntry { name: "colossians", code1: "COL", code2: "" },
+    BookAliasEntry { name: "col", code1: "COL", code2: "" },
+    BookAliasEntry { name: "1 thessalonians", code1: "1TH", code2: "" },
+    BookAliasEntry { name: "1thessalonians", code1: "1TH", code2: "" },
+    BookAliasEntry { name: "1thess", code1: "1TH", code2: "" },
+    BookAliasEntry { name: "1thes", code1: "1TH", code2: "" },
+    BookAliasEntry { name: "2 thessalonians", code1: "2TH", code2: "" },
+    BookAliasEntry { name: "2thessalonians", code1: "2TH", code2: "" },
+    BookAliasEntry { name: "2thess", code1: "2TH", code2: "" },
+    BookAliasEntry { name: "2thes", code1: "2TH", code2: "" },
+    BookAliasEntry { name: "thessalonians", code1: "1TH", code2: "2TH" },
+    BookAliasEntry { name: "1 timothy", code1: "1TI", code2: "" },
+    BookAliasEntry { name: "1timothy", code1: "1TI", code2: "" },
+    BookAliasEntry { name: "1tim", code1: "1TI", code2: "" },
+    BookAliasEntry { name: "1ti", code1: "1TI", code2: "" },
+    BookAliasEntry { name: "2 timothy", code1: "2TI", code2: "" },
+    BookAliasEntry { name: "2timothy", code1: "2TI", code2: "" },
+    BookAliasEntry { name: "2tim", code1: "2TI", code2: "" },
+    BookAliasEntry { name: "2ti", code1: "2TI", code2: "" },
+    BookAliasEntry { name: "timothy", code1: "1TI", code2: "2TI" },
+    BookAliasEntry { name: "titus", code1: "TIT", code2: "" },
+    BookAliasEntry { name: "philemon", code1: "PHM", code2: "" },
+    BookAliasEntry { name: "phlm", code1: "PHM", code2: "" },
+    BookAliasEntry { name: "hebrews", code1: "HEB", code2: "" },
+    BookAliasEntry { name: "heb", code1: "HEB", code2: "" },
+    BookAliasEntry { name: "james", code1: "JAS", code2: "" },
+    BookAliasEntry { name: "jas", code1: "JAS", code2: "" },
+    BookAliasEntry { name: "1 peter", code1: "1PE", code2: "" },
+    BookAliasEntry { name: "1peter", code1: "1PE", code2: "" },
+    BookAliasEntry { name: "1pet", code1: "1PE", code2: "" },
+    BookAliasEntry { name: "1pe", code1: "1PE", code2: "" },
+    BookAliasEntry { name: "2 peter", code1: "2PE", code2: "" },
+    BookAliasEntry { name: "2peter", code1: "2PE", code2: "" },
+    BookAliasEntry { name: "2pet", code1: "2PE", code2: "" },
+    BookAliasEntry { name: "2pe", code1: "2PE", code2: "" },
+    BookAliasEntry { name: "peter", code1: "1PE", code2: "2PE" },
+    BookAliasEntry { name: "1 john", code1: "1JN", code2: "" },
+    BookAliasEntry { name: "1john", code1: "1JN", code2: "" },
+    BookAliasEntry { name: "1jn", code1: "1JN", code2: "" },
+    BookAliasEntry { name: "2 john", code1: "2JN", code2: "" },
+]
+
+// Remaining 7 book aliases (split to keep clean exact match with BOOK_ALIASES)
+const SEARCH_BOOK_ALIASES_TAIL: [BookAliasEntry; 7] = [
+    BookAliasEntry { name: "2john", code1: "2JN", code2: "" },
+    BookAliasEntry { name: "2jn", code1: "2JN", code2: "" },
+    BookAliasEntry { name: "3 john", code1: "3JN", code2: "" },
+    BookAliasEntry { name: "3john", code1: "3JN", code2: "" },
+    BookAliasEntry { name: "3jn", code1: "3JN", code2: "" },
+    BookAliasEntry { name: "jude", code1: "JUD", code2: "" },
+    BookAliasEntry { name: "revelation", code1: "REV", code2: "" },
+]
+
+const SEARCH_BOOK_ALIASES_TAIL2: [BookAliasEntry; 2] = [
+    BookAliasEntry { name: "revelations", code1: "REV", code2: "" },
+    BookAliasEntry { name: "rev", code1: "REV", code2: "" },
+]
+
+fn is_unambiguous_trailing_book(s: str) -> bool {
+    match s {
+        "genesis" | "exodus" | "leviticus" | "deuteronomy" | "psalms" | "psalm" | "proverbs"
+        | "ecclesiastes" | "isaiah" | "jeremiah" | "lamentations" | "ezekiel" | "habakkuk"
+        | "zephaniah" | "haggai" | "zechariah" | "malachi" | "matthew" | "luke" | "romans"
+        | "corinthians" | "galatians" | "ephesians" | "philippians" | "colossians"
+        | "thessalonians" | "timothy" | "philemon" | "hebrews" | "revelation" | "revelations"
+        | "1 corinthians" | "2 corinthians" | "1 thessalonians" | "2 thessalonians"
+        | "1 timothy" | "2 timothy" | "1 peter" | "2 peter" | "1 john" | "2 john" | "3 john"
+        | "1 samuel" | "2 samuel" | "1 kings" | "2 kings" | "1 chronicles" | "2 chronicles" => true,
+        _ => false,
+    }
+}
+
+fn is_common_english_book(s: str) -> bool {
+    match s {
+        "mark" | "acts" | "job" | "kings" | "numbers" | "judges" | "chronicles" => true,
+        _ => false,
+    }
+}
+
+fn is_ambiguous_lead_book(s: str) -> bool {
+    match s {
+        "ruth" | "peter" | "john" | "james" | "luke" | "matthew" | "daniel" | "jonah" | "samuel"
+        | "joshua" | "esther" | "ezra" | "nehemiah" | "jude" | "titus" => true,
+        _ => false,
+    }
+}
+
+fn is_noun_or_subject_follower(s: str) -> bool {
+    match s {
+        "of" | "the" | "and" | "not" | "denies" | "denied" | "baptist" | "baptized"
+        | "preached" | "walked" | "said" | "told" | "went" | "came" | "killed" | "kills"
+        | "slew" | "prayed" | "prays" | "wept" | "cried" | "was" | "is" | "are" | "were" | "had"
+        | "has" | "did" | "does" | "for" | "to" | "in" | "on" | "with" | "at" | "by" | "from"
+        | "vows" | "vowed" | "rides" | "rode" | "turns" | "turned" => true,
+        _ => false,
+    }
+}
+
+fn is_character_keep_word(s: str) -> bool {
+    match s {
+        "jonah" | "daniel" | "ruth" | "esther" | "ezra" | "nehemiah" | "joshua" | "samuel" => true,
+        _ => false,
+    }
+}
+
+fn alias_at(idx: u64) -> BookAliasEntry {
+    if idx < 159u64 { return SEARCH_BOOK_ALIASES[idx] }
+    if idx < 166u64 { return SEARCH_BOOK_ALIASES_TAIL[idx - 159u64] }
+    SEARCH_BOOK_ALIASES_TAIL2[idx - 166u64]
+}
+
+const SEARCH_BOOK_ALIAS_COUNT: u64 = 168u64
+
+struct ResolvedBook {
+    pub code1: str,
+    pub code2: str,
+    pub matched_name: str,
+    pub exact: bool,
+}
+
+priv fn resolve_book_name(
+    raw_candidate: str,
+    use_fuzzy: bool,
+    has_vocab: bool,
+    ilgx: [u8],
+) -> Option<ResolvedBook> {
+    let clean = raw_candidate.trim()
+    let i: u64 = 0
+    while i < SEARCH_BOOK_ALIAS_COUNT {
+        let e = alias_at(i)
+        if e.name == clean {
+            return .Some(ResolvedBook { code1: e.code1, code2: e.code2, matched_name: e.name, exact: true })
+        }
+        i += 1
+    }
+    if !use_fuzzy || clean.contains(" ") || clean.len() < 5u64 {
+        return .None
+    }
+    if has_vocab {
+        let st = stem(clean)
+        if ilgx_vocab_contains(ilgx, st) { return .None }
+    }
+    let max_d: u64 = if clean.len() >= 7u64 { 2u64 } else { 1u64 }
+    let cb: [u8] = clean
+    let c0 = cb[0]
+    let found: bool = false
+    let best_d: u64 = max_d + 1u64
+    let best_entry = alias_at(0)
+    let j: u64 = 0
+    while j < SEARCH_BOOK_ALIAS_COUNT {
+        let e = alias_at(j)
+        if !e.name.contains(" ") && e.name.len() >= 5u64 {
+            let nb: [u8] = e.name
+            if nb[0] == c0 || nb[1] == c0 {
+                let d = damerau_distance(clean, e.name, max_d)
+                if d <= max_d && (!found || d < best_d) {
+                    found = true
+                    best_d = d
+                    best_entry = e
+                }
+            }
+        }
+        j += 1
+    }
+    if !found { return .None }
+    .Some(ResolvedBook {
+        code1: best_entry.code1,
+        code2: best_entry.code2,
+        matched_name: best_entry.name,
+        exact: false,
+    })
+}
+
+fn parse_chapter_num(s: str) -> Option<u16> {
+    let b: [u8] = s
+    if b.is_empty() || b.len() > 3u64 { return .None }
+    let v: u32 = 0
+    let i: u64 = 0
+    while i < b.len() {
+        if !is_ascii_digit_byte(b[i]) { return .None }
+        v = v * 10u32 + (b[i] - 48u8).to_u32()
+        i += 1
+    }
+    if v >= 1u32 && v <= 150u32 { .Some(v.to_u16()) } else { .None }
+}
+
+fn is_alpha_word(s: str, min_len: u64, max_len: u64) -> bool {
+    let b: [u8] = s
+    if b.len() < min_len || b.len() > max_len { return false }
+    let i: u64 = 0
+    while i < b.len() {
+        if !is_ascii_alpha_byte(b[i]) { return false }
+        i += 1
+    }
+    true
+}
+
+fn normalize_ordinals(norm: str) -> Vec<str> {
+    let toks: Vec<str> = Vec.new()
+    let b: [u8] = norm
+    let n = b.len()
+    let k: u64 = 0
+    while k < n {
+        while k < n && b[k] == 32u8 { k += 1 }
+        let start = k
+        while k < n && b[k] != 32u8 { k += 1 }
+        if k > start { toks.push(bytes_to_str_unchecked_ascii(b[start..k])) }
+    }
+    let out: Vec<str> = Vec.with_capacity(toks.len())
+    let i: u64 = 0
+    while i < toks.len() {
+        let w = toks[i]
+        if i + 1 < toks.len() && is_alpha_word(toks[i + 1], 1u64, 64u64) {
+            if w == "first" || w == "1st" {
+                out.push("1")
+                out.push(toks[i + 1].clone())
+                i += 2
+                continue
+            }
+            if w == "second" || w == "2nd" {
+                out.push("2")
+                out.push(toks[i + 1].clone())
+                i += 2
+                continue
+            }
+            if w == "third" || w == "3rd" {
+                out.push("3")
+                out.push(toks[i + 1].clone())
+                i += 2
+                continue
+            }
+        }
+        out.push(w.clone())
+        i += 1
+    }
+    out
+}
+
+fn join_without_range(words: [str], start: u64, end: u64) -> str {
+    let out = std.bytes.Bytes.with_capacity(64)
+    let first: bool = true
+    let i: u64 = 0
+    while i < words.len() {
+        if i < start || i >= end {
+            if !first { out.push_byte(32u8) }
+            first = false
+            out.push_str(words[i])
+        }
+        i += 1
+    }
+    bytes_to_str_unchecked_ascii(out.view_of())
+}
+
+fn parse_verse_num(s: str) -> Option<u16> {
+    let b: [u8] = s
+    if b.is_empty() || b.len() > 3u64 { return .None }
+    let v: u32 = 0
+    let i: u64 = 0
+    while i < b.len() {
+        if !is_ascii_digit_byte(b[i]) { return .None }
+        v = v * 10u32 + (b[i] - 48u8).to_u32()
+        i += 1
+    }
+    if v >= 1u32 && v <= 176u32 { .Some(v.to_u16()) } else { .None }
+}
+
+pub struct BookHintResult {
+    pub has_books: bool,
+    pub code1: str,
+    pub code2: str,
+    pub chapter_hint: Option<u16>,
+    pub verse_hint: Option<u16>,
+    pub verse_end_hint: Option<u16>,
+    pub matched_name: str,
+    pub remainder: str,
+    pub character_token: Option<str>,
+}
+
+fn make_hint(rb: ResolvedBook, ch: Option<u16>, move rem: str, move char_tok: Option<str>) -> BookHintResult {
+    BookHintResult {
+        has_books: true,
+        code1: rb.code1.clone(),
+        code2: rb.code2.clone(),
+        chapter_hint: ch,
+        verse_hint: .None,
+        verse_end_hint: .None,
+        matched_name: rb.matched_name.clone(),
+        remainder: move rem,
+        character_token: move char_tok,
+    }
+}
+
+pub fn extract_book_hint(
+    query: str,
+    use_fuzzy: bool,
+    has_vocab: bool,
+    ilgx: [u8],
+) -> BookHintResult {
+    let norm = normalize_text(query)
+    if norm.is_empty() {
+        return BookHintResult {
+            has_books: false, code1: "", code2: "", chapter_hint: .None,
+            verse_hint: .None, verse_end_hint: .None,
+            matched_name: "", remainder: "", character_token: .None,
+        }
+    }
+    let words = normalize_ordinals(norm)
+    let wv = words.view_of()
+    let n = wv.len()
+
+    // 0. Explicit inline `<book> <ch> <v> [<v_end>]` anywhere in a natural question
+    if n >= 3u64 {
+        let bi0: u64 = 0
+        while bi0 < n {
+            let p_idx: u64 = 0
+            while p_idx < 3u64 {
+                let cand: str = ""
+                let after_bk: u64 = n
+                if p_idx == 0u64 && bi0 + 3u64 < n && wv[bi0] == "song" && wv[bi0 + 1u64] == "of"
+                    && (wv[bi0 + 2u64] == "solomon" || wv[bi0 + 2u64] == "songs")
+                {
+                    cand = "song of ${wv[bi0 + 2u64]}"
+                    after_bk = bi0 + 3u64
+                } else if p_idx == 1u64 && bi0 + 2u64 < n
+                    && (wv[bi0] == "1" || wv[bi0] == "2" || wv[bi0] == "3")
+                    && is_alpha_word(wv[bi0 + 1u64], 2u64, 18u64)
+                {
+                    cand = "${wv[bi0]} ${wv[bi0 + 1u64]}"
+                    after_bk = bi0 + 2u64
+                } else if p_idx == 2u64 && is_alpha_word(wv[bi0], 3u64, 18u64) {
+                    cand = wv[bi0].clone()
+                    after_bk = bi0 + 1u64
+                }
+                if !cand.is_empty() && after_bk + 1u64 < n {
+                    if parse_chapter_num(wv[after_bk]) is .Some(ch) {
+                        if parse_verse_num(wv[after_bk + 1u64]) is .Some(v1) {
+                            if resolve_book_name(cand, false, false, ilgx) is .Some(rb) {
+                                if rb.exact {
+                                    let end_idx = after_bk + 2u64
+                                    let v2_opt: Option<u16> = .None
+                                    if end_idx < n {
+                                        if parse_verse_num(wv[end_idx]) is .Some(v2) {
+                                            if v2 >= v1 && v2 - v1 <= 30u16 {
+                                                v2_opt = .Some(v2)
+                                                end_idx += 1u64
+                                            }
+                                        }
+                                    }
+                                    return BookHintResult {
+                                        has_books: true,
+                                        code1: rb.code1.clone(),
+                                        code2: rb.code2.clone(),
+                                        chapter_hint: .Some(ch),
+                                        verse_hint: .Some(v1),
+                                        verse_end_hint: v2_opt,
+                                        matched_name: rb.matched_name.clone(),
+                                        remainder: join_without_range(wv, bi0, end_idx),
+                                        character_token: .None,
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                p_idx += 1
+            }
+            bi0 += 1
+        }
+    }
+
+    // 1. Explicit preposition form
+    let i: u64 = 0
+    while i < n {
+        let prep_end: u64 = if wv[i] == "in" || wv[i] == "from" {
+            i + 1u64
+        } else if wv[i] == "book" && i + 1 < n && wv[i + 1] == "of" {
+            i + 2u64
+        } else {
+            i += 1
+            continue
+        }
+        if prep_end >= n { i += 1; continue }
+        let cand: str = ""
+        let after_cand: u64 = prep_end
+        let p0 = wv[prep_end]
+        if (p0 == "1" || p0 == "2" || p0 == "3") && prep_end + 1 < n && is_alpha_word(wv[prep_end + 1], 2u64, 18u64) {
+            cand = "${p0} ${wv[prep_end + 1]}"
+            after_cand = prep_end + 2u64
+        } else if is_alpha_word(p0, 2u64, 18u64) {
+            cand = p0.clone()
+            after_cand = prep_end + 1u64
+        } else {
+            i += 1
+            continue
+        }
+        if resolve_book_name(cand, use_fuzzy, has_vocab, ilgx) is .Some(rb) {
+            let end_idx = after_cand
+            let ch_hint: Option<u16> = .None
+            if after_cand < n && wv[after_cand] == "chapter" && after_cand + 1 < n {
+                if parse_chapter_num(wv[after_cand + 1]) is .Some(ch) {
+                    ch_hint = .Some(ch)
+                    end_idx = after_cand + 2u64
+                }
+            } else if after_cand < n {
+                if parse_chapter_num(wv[after_cand]) is .Some(ch) {
+                    ch_hint = .Some(ch)
+                    end_idx = after_cand + 1u64
+                }
+            }
+            let start_idx = i
+            if start_idx >= 1u64 && wv[start_idx - 1] == "its" {
+                start_idx -= 1u64
+            } else if start_idx >= 2u64 && wv[start_idx - 2] == "it" && wv[start_idx - 1] == "is" {
+                start_idx -= 2u64
+            }
+            if start_idx >= 2u64
+                && ((wv[start_idx - 2] == "i" && wv[start_idx - 1] == "think")
+                    || (wv[start_idx - 2] == "pretty" && wv[start_idx - 1] == "sure"))
+            {
+                start_idx -= 2u64
+            } else if start_idx >= 1u64
+                && (wv[start_idx - 1] == "probably" || wv[start_idx - 1] == "maybe" || wv[start_idx - 1] == "somewhere")
+            {
+                start_idx -= 1u64
+            }
+            return make_hint(rb, ch_hint, move join_without_range(wv, start_idx, end_idx), move .None)
+        }
+        i += 1
+    }
+
+    // 2. Inline "<book> chapter|chap|ch <N>"
+    let i2: u64 = 0
+    while i2 < n {
+        let wi = wv[i2]
+        if (wi == "chapter" || wi == "chap" || wi == "ch") && i2 + 1 < n {
+            if parse_chapter_num(wv[i2 + 1]) is .Some(ch) {
+                if i2 >= 3u64 && wv[i2 - 3] == "song" && wv[i2 - 2] == "of"
+                    && (wv[i2 - 1] == "solomon" || wv[i2 - 1] == "songs")
+                {
+                    let cand = "song of ${wv[i2 - 1]}"
+                    if resolve_book_name(cand, use_fuzzy, has_vocab, ilgx) is .Some(rb) {
+                        return make_hint(rb, .Some(ch), join_without_range(wv, i2 - 3u64, i2 + 2u64), .None)
+                    }
+                }
+                if i2 >= 2u64 && (wv[i2 - 2] == "1" || wv[i2 - 2] == "2" || wv[i2 - 2] == "3")
+                    && is_alpha_word(wv[i2 - 1], 2u64, 18u64)
+                {
+                    let cand = "${wv[i2 - 2]} ${wv[i2 - 1]}"
+                    if resolve_book_name(cand, use_fuzzy, has_vocab, ilgx) is .Some(rb) {
+                        return make_hint(rb, .Some(ch), join_without_range(wv, i2 - 2u64, i2 + 2u64), .None)
+                    }
+                }
+                if i2 >= 1u64 && is_alpha_word(wv[i2 - 1], 2u64, 18u64) {
+                    if resolve_book_name(wv[i2 - 1], use_fuzzy, has_vocab, ilgx) is .Some(rb) {
+                        return make_hint(rb, .Some(ch), join_without_range(wv, i2 - 1u64, i2 + 2u64), .None)
+                    }
+                }
+            }
+        }
+        i2 += 1
+    }
+
+    // 3. Leading numbered book
+    if n >= 2u64 && (wv[0] == "1" || wv[0] == "2" || wv[0] == "3") && is_alpha_word(wv[1], 2u64, 18u64) {
+        let cand = "${wv[0]} ${wv[1]}"
+        if resolve_book_name(cand, use_fuzzy, has_vocab, ilgx) is .Some(rb) {
+            let end_idx: u64 = 2
+            let ch_hint: Option<u16> = .None
+            if n >= 3u64 {
+                if parse_chapter_num(wv[2]) is .Some(ch) {
+                    ch_hint = .Some(ch)
+                    end_idx = 3u64
+                }
+            }
+            return make_hint(rb, ch_hint, join_without_range(wv, 0u64, end_idx), .None)
+        }
+    }
+    if n >= 1u64 {
+        let w0 = wv[0]
+        let b0: [u8] = w0
+        if b0.len() >= 3u64 && b0.len() <= 15u64 && b0[0] >= 49u8 && b0[0] <= 51u8 {
+            let rest_alpha: bool = true
+            let ri: u64 = 1
+            while ri < b0.len() {
+                if !is_ascii_alpha_byte(b0[ri]) { rest_alpha = false; break }
+                ri += 1
+            }
+            if rest_alpha {
+                if resolve_book_name(w0, use_fuzzy, has_vocab, ilgx) is .Some(rb) {
+                    let end_idx: u64 = 1
+                    let ch_hint: Option<u16> = .None
+                    if n >= 2u64 {
+                        if parse_chapter_num(wv[1]) is .Some(ch) {
+                            ch_hint = .Some(ch)
+                            end_idx = 2u64
+                        }
+                    }
+                    return make_hint(rb, ch_hint, join_without_range(wv, 0u64, end_idx), .None)
+                }
+            }
+        }
+    }
+
+    // 4. Leading single-word book with anti-hijack guard
+    if n >= 1u64 && is_alpha_word(wv[0], 2u64, 18u64) {
+        if resolve_book_name(wv[0], use_fuzzy, has_vocab, ilgx) is .Some(rb) {
+            let end_idx: u64 = 1
+            let ch_hint: Option<u16> = .None
+            if n >= 2u64 {
+                if parse_chapter_num(wv[1]) is .Some(ch) {
+                    ch_hint = .Some(ch)
+                    end_idx = 2u64
+                }
+            }
+            let rest_empty = end_idx >= n
+            let next_word = if end_idx < n { wv[end_idx] } else { "" }
+            let blocked = !rest_empty
+                && (ch_hint is .None)
+                && (is_common_english_book(rb.matched_name)
+                    || (is_ambiguous_lead_book(rb.matched_name) && is_noun_or_subject_follower(next_word)))
+            if !blocked && (!rest_empty || rb.exact) {
+                let keep_char = is_character_keep_word(rb.matched_name) && !rest_empty && (ch_hint is .None)
+                let ctok: Option<str> = if keep_char { .Some(stem(rb.matched_name)) } else { .None }
+                return make_hint(rb, ch_hint, join_without_range(wv, 0u64, end_idx), move ctok)
+            }
+        }
+    }
+
+    // 5. Trailing or mid-query unambiguous book name (when >= 3 words)
+    if n >= 3u64 {
+        let last_two = "${wv[n - 2]} ${wv[n - 1]}"
+        if is_unambiguous_trailing_book(last_two) {
+            if resolve_book_name(last_two, false, false, ilgx) is .Some(rb) {
+                return make_hint(rb, .None, join_without_range(wv, n - 2u64, n), .None)
+            }
+        }
+        let last_one = wv[n - 1]
+        if is_unambiguous_trailing_book(last_one) {
+            if resolve_book_name(last_one, false, false, ilgx) is .Some(rb) {
+                return make_hint(rb, .None, join_without_range(wv, n - 1u64, n), .None)
+            }
+        }
+        let mid_end = if n - 1u64 < 4u64 { n - 1u64 } else { 4u64 }
+        let mi: u64 = 1
+        while mi < mid_end {
+            let wm = wv[mi]
+            if wm.len() >= 5u64 && is_unambiguous_trailing_book(wm) {
+                if resolve_book_name(wm, false, false, ilgx) is .Some(rb) {
+                    return make_hint(rb, .None, join_without_range(wv, mi, mi + 1u64), .None)
+                }
+            }
+            mi += 1
+        }
+    }
+
+    BookHintResult {
+        has_books: false,
+        code1: "",
+        code2: "",
+        chapter_hint: .None,
+        verse_hint: .None,
+        verse_end_hint: .None,
+        matched_name: "",
+        remainder: join_without_range(wv, n, n),
+        character_token: .None,
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Default Synonym Groups + Map Builder
+// ---------------------------------------------------------------------------
+
+pub fn default_synonym_groups() -> Vec<Vec<str>> {
+    let raw: [str; 72] = [
+        "worry worried worrying anxious anxiety fret stress overwhelmed",
+        "scared afraid fear fearful terrified dread frightened timid timidity cowardice coward",
+        "brave courage courageous bold boldness fearless",
+        "peace calm tranquil stillness rest restful",
+        "sad sadness sorrow sorrowful grief grieve mourn mourning heartbroken brokenhearted loss",
+        "cry cried crying weep wept weeping tear tears sobbing",
+        "happy happiness joy joyful glad gladness rejoice cheerful delight",
+        "angry anger mad wrath fury rage temper irritated enraged",
+        "lonely loneliness alone abandoned forsaken isolated deserted",
+        "exhausted tired weary burnout burnt fatigued worn burdened heavy",
+        "embarrassed ashamed shame disgrace humiliated guilt guilty condemnation condemned",
+        "disappoint disappointed disappoints letdown fail fails",
+        "love charity affection devotion compassion mercy",
+        "mercy merciful compassion pity grace gracious lovingkindness steadfast",
+        "forgive forgiveness pardon excuse absolve mercy",
+        "confess admit acknowledge repent",
+        "sufficient enough adequate",
+        "revenge avenge vengeance retaliate payback repay grudge",
+        "enemy enemies adversary foe opponent persecutor",
+        "betray betrayed betrayal hurt hurts wronged offend offended sinned",
+        "patient patience longsuffering endure endurance persevere perseverance steadfast",
+        "kind kindness gentle gentleness tender tenderhearted",
+        "mind mindset thinking think thought thoughts heart attitude",
+        "change transform transformed renew renewal renewing upgrade remake",
+        "copy conform conformed imitate pattern culture world worldly age",
+        "brainwash deceive deceived conform conformed captive mislead",
+        "wisdom wise understanding smarts insight discernment knowledge prudence",
+        "rely lean depend trust confide",
+        "guide direct lead path paths way straight lamp light",
+        "guard protect keep watch preserve shield defend",
+        "redeem redeems work works turn turns restore restores good",
+        "separate divide part sever cut split",
+        "nothing neither none never",
+        "quick swift fast ready",
+        "listen hear hearing",
+        "reply answer response",
+        "calm calms turns quiet soothe soft",
+        "treasure wealth riches money gold valuables",
+        "dark darkest shadow darkness gloom",
+        "prevail succeed prosper win triumph",
+        "sin sins sinful mistake mistakes wrong wrongdoing transgression iniquity blew mess messed wicked evil bad",
+        "perfect righteous blameless flawless sinless holy",
+        "short fall fallen miss lacking",
+        "save saved salvation rescue deliver delivered deliverance",
+        "faith believe believing trust confidence assurance conviction evidence",
+        "unseen invisible seen",
+        "doubt doubting uncertain unsure wavering",
+        "brag boast boasting pride proud arrogant haughty",
+        "humble humility meek meekness lowly modest",
+        "sacrifice offering offer present give altar",
+        "gift free wages pays pay earn earned reward",
+        "pray prayer praying petition supplication intercede ask plead",
+        "gather gathered meet meeting assemble assembled together",
+        "speak talk talks talked spoke speech tongue words mouth",
+        "argue quarrel dispute debate judge judging condemn criticize",
+        "food eat eating meat drink diet",
+        "boss master masters employer supervisor authority authorities government rulers governing",
+        "obey submit submission subject respect honor",
+        "work labor toil job serve serving service",
+        "money wealth riches rich financial finance prosper prosperity succeed success",
+        "debt borrow borrower owe lender loan",
+        "poor needy beggar starving hungry destitute impoverished",
+        "kid kids child children son sons daughter youth parent parenting raise raising train discipline",
+        "dad father abba parent adopt adopted adoption heir heirs",
+        "friend friends companion neighbor brother brothers",
+        "planet earth world universe creation nature heavens sky",
+        "build built laid foundation foundations create created made formed knit",
+        "born birth womb mother conceived",
+        "suffer suffering trial trials tribulation affliction hardship trouble pain hurt harm adversity",
+        "purpose plan plans calling destiny future hope",
+        "strong strength strengthen strengthens power mighty empower endure",
+        "hide hides cover covers covering conceal",
+    ]
+    let tail: [str; 17] = [
+        "bunch multitude many countless abundance",
+        "flow flows wellspring spring springs source issues",
+        "tempt temptation tempted test tested testing endure bear",
+        "kill kills killed slay slew struck strike strikes hit smote defeat",
+        "big great giant huge large",
+        "die died dead death perish grave",
+        "life live living alive eternal everlasting forever",
+        "season time appointed moment",
+        "generous generously liberally freely abundant",
+        "sharp sharper keen piercing",
+        "rock stone boulder",
+        "fire fiery flame flames blazing burn burning",
+        "donkey ass",
+        "fish whale",
+        "axe ax",
+        "float floated swim swam",
+        "fruit apple forbidden",
+    ]
+    let out: Vec<Vec<str>> = Vec.with_capacity(90)
+    let i: u64 = 0
+    while i < 72u64 {
+        out.push(raw[i].split(" "))
+        i += 1
+    }
+    let j: u64 = 0
+    while j < 17u64 {
+        out.push(tail[j].split(" "))
+        j += 1
+    }
+    out.push("bear bare handle endure withstand".split(" "))
+    out
+}
+
+pub struct SynonymTable {
+    pub index: Map<str, u32>,
+    pub lists: Vec<Vec<str>>,
+}
+
+pub fn build_synonym_table(groups: [Vec<str>]) -> SynonymTable {
+    let index: Map<str, u32> = Map.new()
+    let lists: Vec<Vec<str>> = Vec.new()
+    let seen_sets: Vec<Set<str>> = Vec.new()
+    let gi: u64 = 0
+    while gi < groups.len() {
+        let grp = groups[gi].view_of()
+        let stemmed: Vec<str> = Vec.with_capacity(grp.len())
+        let uniq: Set<str> = Set.new()
+        let wi: u64 = 0
+        while wi < grp.len() {
+            let st = stem(str_to_ascii_lower(grp[wi]))
+            if st.len() >= 2u64 && !is_stopword(st) && !uniq.contains(st) {
+                uniq.insert(st.clone())
+                stemmed.push(move st)
+            }
+            wi += 1
+        }
+        let sv = stemmed.view_of()
+        let a: u64 = 0
+        while a < sv.len() {
+            let w = sv[a]
+            let slot: u64 = match index.lookup(w) {
+                .Some(id) => id.to_u64(),
+                .None => {
+                    let nid = lists.len()
+                    index.insert(w.clone(), nid.to_u32())
+                    lists.push(Vec.new())
+                    seen_sets.push(Set.new())
+                    nid
+                }
+            }
+            let b: u64 = 0
+            while b < sv.len() {
+                let peer = sv[b]
+                if peer != w && !seen_sets[slot].contains(peer) {
+                    seen_sets[slot].insert(peer.clone())
+                    lists[slot].push(peer.clone())
+                }
+                b += 1
+            }
+            a += 1
+        }
+        gi += 1
+    }
+    SynonymTable { index: move index, lists: move lists }
+}
+
+// ---------------------------------------------------------------------------
+// Zero-DOM Streaming SearchPackV3 JSON Parser
+// ---------------------------------------------------------------------------
+
+pub struct GoldEntry {
+    pub idx: u16,
+    pub terms: str,
+}
+
+pub struct TopicEntry {
+    pub label: str,
+    pub flat_off: u32,
+    pub flat_len: u32,
+    pub kind: u8,
+}
+
+pub struct CoreEntry {
+    pub idx: u16,
+    pub t_str: str,
+    pub q_str: str,
+}
+
+pub struct FlatPairEntry {
+    pub key: str,
+    pub flat_off: u32,
+    pub flat_len: u32,
+}
+
+@derive(Copy)
+pub struct XrefEntry {
+    pub src_idx: u16,
+    pub flat_off: u32,
+    pub flat_len: u32,
+}
+
+/// Compact parsed `SearchPackV3` using flat u16 pools instead of ~58k heap `Vec<u16>`s!
+pub struct SearchPack {
+    pub v: u8,
+    pub n: u64,
+    pub pop: Vec<u8>,
+    pub has_prom: bool,
+    pub prom: Vec<u8>,
+    pub has_cg: bool,
+    pub cg: Vec<u8>,
+    pub has_syn: bool,
+    pub syn: Vec<Vec<str>>,
+    pub gold: Vec<GoldEntry>,
+    pub topics: Vec<TopicEntry>,
+    pub core: Vec<CoreEntry>,
+    pub sp: Vec<FlatPairEntry>,
+    pub bi: Vec<FlatPairEntry>,
+    pub xr: Vec<XrefEntry>,
+    pub u16_pool: Vec<u16>,
+}
+
+@derive(Copy)
+struct PackCur {
+    pub pos: u64,
+    pub err: bool,
+}
+
+@inline
+fn pcur_skip_ws(b: [u8], mut c: PackCur) {
+    let n = b.len()
+    while c.pos < n && is_ascii_ws_byte(b[c.pos]) { c.pos += 1 }
+}
+
+@inline
+fn pcur_expect(b: [u8], mut c: PackCur, ch: u8) -> bool {
+    pcur_skip_ws(b, mut c)
+    if c.pos < b.len() && b[c.pos] == ch {
+        c.pos += 1
+        true
+    } else {
+        c.err = true
+        false
+    }
+}
+
+fn pcur_parse_u64(b: [u8], mut c: PackCur) -> u64 {
+    pcur_skip_ws(b, mut c)
+    let n = b.len()
+    let neg: bool = false
+    if c.pos < n && b[c.pos] == 45u8 {
+        neg = true
+        c.pos += 1
+    }
+    let val: u64 = 0
+    let digits: u64 = 0
+    while c.pos < n && is_ascii_digit_byte(b[c.pos]) {
+        val = val * 10u64 + (b[c.pos] - 48u8).to_u64()
+        c.pos += 1
+        digits += 1
+    }
+    // Skip optional fractional/exponent tail
+    if c.pos < n && (b[c.pos] == 46u8 || b[c.pos] == 101u8 || b[c.pos] == 69u8) {
+        while c.pos < n {
+            let x = b[c.pos]
+            if x == 46u8 || x == 101u8 || x == 69u8 || x == 43u8 || x == 45u8 || is_ascii_digit_byte(x) {
+                c.pos += 1
+            } else { break }
+        }
+    }
+    if digits == 0u64 { c.err = true; return 0u64 }
+    if neg { 0u64 } else { val }
+}
+
+/// Parses a JSON string directly, borrowing zero-copy slice when unescaped.
+fn pcur_parse_str(b: [u8], mut c: PackCur) -> str {
+    pcur_skip_ws(b, mut c)
+    let n = b.len()
+    if c.pos >= n || b[c.pos] != 34u8 { c.err = true; return "" }
+    c.pos += 1
+    let start = c.pos
+    let has_esc: bool = false
+    let out = std.bytes.Bytes.new()
+    let chunk_start = start
+    while c.pos < n {
+        let ch = b[c.pos]
+        if ch == 34u8 {
+            let res = if !has_esc {
+                bytes_to_str_unchecked_ascii(b[chunk_start..c.pos])
+            } else {
+                if c.pos > chunk_start { out.push_bytes(b[chunk_start..c.pos]) }
+                bytes_to_str_unchecked_ascii(out.view_of())
+            }
+            c.pos += 1
+            return res
+        }
+        if ch == 92u8 {
+            if !has_esc {
+                has_esc = true
+                out = std.bytes.Bytes.with_capacity(64)
+            }
+            if c.pos > chunk_start { out.push_bytes(b[chunk_start..c.pos]) }
+            c.pos += 1
+            if c.pos >= n { c.err = true; return "" }
+            let esc = b[c.pos]
+            if esc == 34u8 { out.push_byte(34u8); c.pos += 1 }
+            else if esc == 92u8 { out.push_byte(92u8); c.pos += 1 }
+            else if esc == 47u8 { out.push_byte(47u8); c.pos += 1 }
+            else if esc == 110u8 { out.push_byte(10u8); c.pos += 1 }
+            else if esc == 114u8 { out.push_byte(13u8); c.pos += 1 }
+            else if esc == 116u8 { out.push_byte(9u8); c.pos += 1 }
+            else if esc == 117u8 {
+                c.pos += 1
+                if c.pos + 4u64 <= n {
+                    let code: u32 = 0
+                    let h: u64 = 0
+                    while h < 4u64 {
+                        let hx = b[c.pos + h]
+                        let d: u32 = if hx >= 48u8 && hx <= 57u8 { (hx - 48u8).to_u32() }
+                            else if hx >= 97u8 && hx <= 102u8 { (hx - 87u8).to_u32() }
+                            else if hx >= 65u8 && hx <= 70u8 { (hx - 55u8).to_u32() }
+                            else { 0u32 }
+                        code = (code << 4u32) | d
+                        h += 1
+                    }
+                    if code < 128u32 {
+                        out.push_byte(code.to_u8())
+                    } else if code < 0x800u32 {
+                        out.push_byte((0xC0u32 | (code >> 6u32)).to_u8())
+                        out.push_byte((0x80u32 | (code & 0x3Fu32)).to_u8())
+                    } else {
+                        out.push_byte((0xE0u32 | (code >> 12u32)).to_u8())
+                        out.push_byte((0x80u32 | ((code >> 6u32) & 0x3Fu32)).to_u8())
+                        out.push_byte((0x80u32 | (code & 0x3Fu32)).to_u8())
+                    }
+                    c.pos += 4u64
+                }
+            } else {
+                out.push_byte(esc)
+                c.pos += 1
+            }
+            chunk_start = c.pos
+        } else {
+            c.pos += 1
+        }
+    }
+    c.err = true
+    ""
+}
+
+fn pcur_parse_base64(b: [u8], mut c: PackCur) -> Vec<u8> {
+    pcur_skip_ws(b, mut c)
+    let n = b.len()
+    if c.pos >= n || b[c.pos] != 34u8 { c.err = true; return Vec.new() }
+    c.pos += 1
+    let start = c.pos
+    while c.pos < n && b[c.pos] != 34u8 { c.pos += 1 }
+    if c.pos >= n { c.err = true; return Vec.new() }
+    let slice = b[start..c.pos]
+    c.pos += 1
+    let max_out = ((slice.len() * 3u64) / 4u64) + 4u64
+    let out: Vec<u8> = Vec.zeroed_u8(max_out)
+    let written = try {
+        std.enc.base64_decode_into(slice, std.enc.Base64.Standard, mut out.view_of_mut())?
+    } catch {
+        std.Malformed { .. } => {
+            // Fallback tolerant base64 decoder if whitespace present
+            let w: u64 = 0
+            let buf: u32 = 0
+            let bits: u32 = 0
+            let i: u64 = 0
+            while i < slice.len() {
+                let x = slice[i]
+                let val: u32 = if x >= 65u8 && x <= 90u8 { (x - 65u8).to_u32() }
+                    else if x >= 97u8 && x <= 122u8 { (x - 71u8).to_u32() }
+                    else if x >= 48u8 && x <= 57u8 { (x + 4u8).to_u32() }
+                    else if x == 43u8 { 62u32 }
+                    else if x == 47u8 { 63u32 }
+                    else { i += 1; continue }
+                buf = (buf << 6u32) | val
+                bits += 6u32
+                if bits >= 8u32 {
+                    bits -= 8u32
+                    out[w] = ((buf >> bits) & 0xFFu32).to_u8()
+                    w += 1
+                }
+                i += 1
+            }
+            w
+        }
+    }
+    out.truncate(written)
+    out
+}
+
+fn pcur_parse_u16_array_into(b: [u8], mut c: PackCur, mut pool: Vec<u16>) -> (u32, u32) {
+    if !pcur_expect(b, mut c, 91u8) { return (0u32, 0u32) } // '['
+    let off = pool.len().to_u32()
+    pcur_skip_ws(b, mut c)
+    if c.pos < b.len() && b[c.pos] == 93u8 { // ']'
+        c.pos += 1
+        return (off, 0u32)
+    }
+    while !c.err {
+        let v = pcur_parse_u64(b, mut c)
+        let u16v: u16 = if v > 65535u64 { 65535u16 } else { v.to_u16() }
+        pool.push(u16v)
+        pcur_skip_ws(b, mut c)
+        if c.pos >= b.len() { c.err = true; break }
+        if b[c.pos] == 44u8 { c.pos += 1 }
+        else if b[c.pos] == 93u8 { c.pos += 1; break }
+        else { c.err = true; break }
+    }
+    (off, pool.len().to_u32() - off)
+}
+
+fn pcur_skip_val(b: [u8], mut c: PackCur, depth: u32) {
+    if depth > 64u32 || c.err { c.err = true; return }
+    pcur_skip_ws(b, mut c)
+    if c.pos >= b.len() { c.err = true; return }
+    let ch = b[c.pos]
+    if ch == 34u8 { let _ = pcur_parse_str(b, mut c) }
+    else if ch == 91u8 {
+        c.pos += 1
+        pcur_skip_ws(b, mut c)
+        if c.pos < b.len() && b[c.pos] == 93u8 { c.pos += 1; return }
+        while !c.err {
+            pcur_skip_val(b, mut c, depth + 1u32)
+            pcur_skip_ws(b, mut c)
+            if c.pos >= b.len() { c.err = true; return }
+            if b[c.pos] == 44u8 { c.pos += 1 }
+            else if b[c.pos] == 93u8 { c.pos += 1; return }
+            else { c.err = true; return }
+        }
+    } else if ch == 123u8 {
+        c.pos += 1
+        pcur_skip_ws(b, mut c)
+        if c.pos < b.len() && b[c.pos] == 125u8 { c.pos += 1; return }
+        while !c.err {
+            let _ = pcur_parse_str(b, mut c)
+            let _ = pcur_expect(b, mut c, 58u8)
+            pcur_skip_val(b, mut c, depth + 1u32)
+            pcur_skip_ws(b, mut c)
+            if c.pos >= b.len() { c.err = true; return }
+            if b[c.pos] == 44u8 { c.pos += 1 }
+            else if b[c.pos] == 125u8 { c.pos += 1; return }
+            else { c.err = true; return }
+        }
+    } else if ch == 116u8 || ch == 110u8 { // true / null
+        c.pos += 4u64
+    } else if ch == 102u8 { // false
+        c.pos += 5u64
+    } else if ch == 45u8 || is_ascii_digit_byte(ch) {
+        let _ = pcur_parse_u64(b, mut c)
+    } else {
+        c.err = true
+    }
+}
+
+pub fn parse_search_pack_json(raw: [u8]) -> Option<SearchPack> {
+    let c = PackCur { pos: 0, err: false }
+    if !pcur_expect(raw, mut c, 123u8) { return .None } // '{'
+    let v: u8 = 0
+    let n: u64 = 0
+    let pop: Vec<u8> = Vec.new()
+    let has_prom: bool = false
+    let prom: Vec<u8> = Vec.new()
+    let has_cg: bool = false
+    let cg: Vec<u8> = Vec.new()
+    let has_syn: bool = false
+    let syn: Vec<Vec<str>> = Vec.new()
+    let gold: Vec<GoldEntry> = Vec.new()
+    let topics: Vec<TopicEntry> = Vec.with_capacity(20480)
+    let core: Vec<CoreEntry> = Vec.with_capacity(14000)
+    let sp: Vec<FlatPairEntry> = Vec.with_capacity(10500)
+    let bi: Vec<FlatPairEntry> = Vec.with_capacity(26500)
+    let xr: Vec<XrefEntry> = Vec.with_capacity(2048)
+    let u16_pool: Vec<u16> = Vec.with_capacity(1_000_000)
+
+    pcur_skip_ws(raw, mut c)
+    if c.pos < raw.len() && raw[c.pos] != 125u8 {
+        while !c.err {
+            let key = pcur_parse_str(raw, mut c)
+            if !pcur_expect(raw, mut c, 58u8) { break }
+            pcur_skip_ws(raw, mut c)
+            if key == "v" {
+                v = pcur_parse_u64(raw, mut c).to_u8()
+            } else if key == "n" {
+                n = pcur_parse_u64(raw, mut c)
+            } else if key == "pop" {
+                pop = pcur_parse_base64(raw, mut c)
+            } else if key == "prom" {
+                if c.pos < raw.len() && raw[c.pos] == 34u8 {
+                    let dec = pcur_parse_base64(raw, mut c)
+                    if !dec.is_empty() { has_prom = true; prom = move dec }
+                } else { pcur_skip_val(raw, mut c, 0u32) }
+            } else if key == "cg" {
+                if c.pos < raw.len() && raw[c.pos] == 34u8 {
+                    let dec = pcur_parse_base64(raw, mut c)
+                    if !dec.is_empty() { has_cg = true; cg = move dec }
+                } else { pcur_skip_val(raw, mut c, 0u32) }
+            } else if key == "syn" {
+                if c.pos < raw.len() && raw[c.pos] == 91u8 {
+                    c.pos += 1
+                    has_syn = true
+                    pcur_skip_ws(raw, mut c)
+                    if c.pos < raw.len() && raw[c.pos] == 93u8 {
+                        c.pos += 1
+                    } else {
+                        while !c.err {
+                            let _ = pcur_expect(raw, mut c, 91u8)
+                            let g: Vec<str> = Vec.new()
+                            pcur_skip_ws(raw, mut c)
+                            if c.pos < raw.len() && raw[c.pos] == 93u8 {
+                                c.pos += 1
+                            } else {
+                                while !c.err {
+                                    g.push(pcur_parse_str(raw, mut c))
+                                    pcur_skip_ws(raw, mut c)
+                                    if c.pos < raw.len() && raw[c.pos] == 44u8 { c.pos += 1 }
+                                    else if c.pos < raw.len() && raw[c.pos] == 93u8 { c.pos += 1; break }
+                                    else { c.err = true; break }
+                                }
+                            }
+                            syn.push(move g)
+                            pcur_skip_ws(raw, mut c)
+                            if c.pos < raw.len() && raw[c.pos] == 44u8 { c.pos += 1 }
+                            else if c.pos < raw.len() && raw[c.pos] == 93u8 { c.pos += 1; break }
+                            else { c.err = true; break }
+                        }
+                    }
+                } else { pcur_skip_val(raw, mut c, 0u32) }
+            } else if key == "gold" {
+                let _ = pcur_expect(raw, mut c, 91u8)
+                pcur_skip_ws(raw, mut c)
+                if c.pos < raw.len() && raw[c.pos] == 93u8 { c.pos += 1 }
+                else {
+                    while !c.err {
+                        let _ = pcur_expect(raw, mut c, 91u8)
+                        let idx = pcur_parse_u64(raw, mut c).to_u16()
+                        let _ = pcur_expect(raw, mut c, 44u8)
+                        let terms = pcur_parse_str(raw, mut c)
+                        let _ = pcur_expect(raw, mut c, 93u8)
+                        gold.push(GoldEntry { idx, terms: move terms })
+                        pcur_skip_ws(raw, mut c)
+                        if c.pos < raw.len() && raw[c.pos] == 44u8 { c.pos += 1 }
+                        else if c.pos < raw.len() && raw[c.pos] == 93u8 { c.pos += 1; break }
+                        else { c.err = true; break }
+                    }
+                }
+            } else if key == "topics" {
+                let _ = pcur_expect(raw, mut c, 91u8)
+                pcur_skip_ws(raw, mut c)
+                if c.pos < raw.len() && raw[c.pos] == 93u8 { c.pos += 1 }
+                else {
+                    while !c.err {
+                        let _ = pcur_expect(raw, mut c, 91u8)
+                        let label = pcur_parse_str(raw, mut c)
+                        let _ = pcur_expect(raw, mut c, 44u8)
+                        let (foff, flen) = pcur_parse_u16_array_into(raw, mut c, mut u16_pool)
+                        pcur_skip_ws(raw, mut c)
+                        let kind: u8 = if c.pos < raw.len() && raw[c.pos] == 44u8 {
+                            c.pos += 1
+                            pcur_parse_u64(raw, mut c).to_u8()
+                        } else { 0u8 }
+                        let _ = pcur_expect(raw, mut c, 93u8)
+                        topics.push(TopicEntry { label: move label, flat_off: foff, flat_len: flen, kind })
+                        pcur_skip_ws(raw, mut c)
+                        if c.pos < raw.len() && raw[c.pos] == 44u8 { c.pos += 1 }
+                        else if c.pos < raw.len() && raw[c.pos] == 93u8 { c.pos += 1; break }
+                        else { c.err = true; break }
+                    }
+                }
+            } else if key == "core" {
+                let _ = pcur_expect(raw, mut c, 91u8)
+                pcur_skip_ws(raw, mut c)
+                if c.pos < raw.len() && raw[c.pos] == 93u8 { c.pos += 1 }
+                else {
+                    while !c.err {
+                        let _ = pcur_expect(raw, mut c, 91u8)
+                        let idx = pcur_parse_u64(raw, mut c).to_u16()
+                        let _ = pcur_expect(raw, mut c, 44u8)
+                        let t_str = pcur_parse_str(raw, mut c)
+                        let _ = pcur_expect(raw, mut c, 44u8)
+                        let q_str = pcur_parse_str(raw, mut c)
+                        let _ = pcur_expect(raw, mut c, 93u8)
+                        core.push(CoreEntry { idx, t_str: move t_str, q_str: move q_str })
+                        pcur_skip_ws(raw, mut c)
+                        if c.pos < raw.len() && raw[c.pos] == 44u8 { c.pos += 1 }
+                        else if c.pos < raw.len() && raw[c.pos] == 93u8 { c.pos += 1; break }
+                        else { c.err = true; break }
+                    }
+                }
+            } else if key == "sp" {
+                let _ = pcur_expect(raw, mut c, 91u8)
+                pcur_skip_ws(raw, mut c)
+                if c.pos < raw.len() && raw[c.pos] == 93u8 { c.pos += 1 }
+                else {
+                    while !c.err {
+                        let _ = pcur_expect(raw, mut c, 91u8)
+                        let term = pcur_parse_str(raw, mut c)
+                        let _ = pcur_expect(raw, mut c, 44u8)
+                        let (foff, flen) = pcur_parse_u16_array_into(raw, mut c, mut u16_pool)
+                        let _ = pcur_expect(raw, mut c, 93u8)
+                        sp.push(FlatPairEntry { key: move term, flat_off: foff, flat_len: flen })
+                        pcur_skip_ws(raw, mut c)
+                        if c.pos < raw.len() && raw[c.pos] == 44u8 { c.pos += 1 }
+                        else if c.pos < raw.len() && raw[c.pos] == 93u8 { c.pos += 1; break }
+                        else { c.err = true; break }
+                    }
+                }
+            } else if key == "bi" {
+                let _ = pcur_expect(raw, mut c, 91u8)
+                pcur_skip_ws(raw, mut c)
+                if c.pos < raw.len() && raw[c.pos] == 93u8 { c.pos += 1 }
+                else {
+                    while !c.err {
+                        let _ = pcur_expect(raw, mut c, 91u8)
+                        let pair = pcur_parse_str(raw, mut c)
+                        let _ = pcur_expect(raw, mut c, 44u8)
+                        let (foff, flen) = pcur_parse_u16_array_into(raw, mut c, mut u16_pool)
+                        let _ = pcur_expect(raw, mut c, 93u8)
+                        bi.push(FlatPairEntry { key: move pair, flat_off: foff, flat_len: flen })
+                        pcur_skip_ws(raw, mut c)
+                        if c.pos < raw.len() && raw[c.pos] == 44u8 { c.pos += 1 }
+                        else if c.pos < raw.len() && raw[c.pos] == 93u8 { c.pos += 1; break }
+                        else { c.err = true; break }
+                    }
+                }
+            } else if key == "xr" {
+                let _ = pcur_expect(raw, mut c, 91u8)
+                pcur_skip_ws(raw, mut c)
+                if c.pos < raw.len() && raw[c.pos] == 93u8 { c.pos += 1 }
+                else {
+                    while !c.err {
+                        let _ = pcur_expect(raw, mut c, 91u8)
+                        let src_idx = pcur_parse_u64(raw, mut c).to_u16()
+                        let _ = pcur_expect(raw, mut c, 44u8)
+                        let (foff, flen) = pcur_parse_u16_array_into(raw, mut c, mut u16_pool)
+                        let _ = pcur_expect(raw, mut c, 93u8)
+                        xr.push(XrefEntry { src_idx, flat_off: foff, flat_len: flen })
+                        pcur_skip_ws(raw, mut c)
+                        if c.pos < raw.len() && raw[c.pos] == 44u8 { c.pos += 1 }
+                        else if c.pos < raw.len() && raw[c.pos] == 93u8 { c.pos += 1; break }
+                        else { c.err = true; break }
+                    }
+                }
+            } else {
+                pcur_skip_val(raw, mut c, 0u32)
+            }
+            pcur_skip_ws(raw, mut c)
+            if c.pos < raw.len() && raw[c.pos] == 44u8 { c.pos += 1 }
+            else if c.pos < raw.len() && raw[c.pos] == 125u8 { break }
+            else { c.err = true; break }
+        }
+    }
+    if c.err || (v != 1u8 && v != 2u8 && v != 3u8) || n == 0u64 || pop.is_empty() {
+        return .None
+    }
+    .Some(SearchPack {
+        v, n, pop: move pop, has_prom, prom: move prom, has_cg, cg: move cg,
+        has_syn, syn: move syn, gold: move gold, topics: move topics,
+        core: move core, sp: move sp, bi: move bi, xr: move xr, u16_pool: move u16_pool,
+    })
+}
+
+test "v6-Det text normalization, stemmer, Damerau distance, and anti-hijack book hints" {
+    assert stem("wept") == "weep"
+    assert stem("forgiven") == "forgiv"
+    assert stem("divided") == "divid"
+    assert stem("nothing") == "nothing"
+    assert stem("this") == "this"
+    assert damerau_distance("forgivness", "forgiveness", 2u64) == 1u64
+    assert damerau_distance("patince", "patience", 2u64) == 1u64
+    assert damerau_distance("pslam", "psalm", 1u64) == 1u64
+    assert damerau_distance("completely", "different", 2u64) > 2u64
+
+    let empty_vocab: [u8] = ""
+    assert !extract_book_hint("mark of the beast", true, false, empty_vocab).has_books
+    assert !extract_book_hint("kings of the earth rise up against the lord", true, false, empty_vocab).has_books
+    assert !extract_book_hint("acts of the flesh", true, false, empty_vocab).has_books
+    assert !extract_book_hint("job stress and anxiety at work", true, false, empty_vocab).has_books
+    assert !extract_book_hint("peter denies jesus three times", true, false, empty_vocab).has_books
+
+    let rom = extract_book_hint("in romans nothing can divide us", true, false, empty_vocab)
+    assert rom.has_books && rom.code1 == "ROM" && (rom.chapter_hint is .None)
+
+    let cor = extract_book_hint("first corinthians 13 love is patient", true, false, empty_vocab)
+    assert cor.has_books && cor.code1 == "1CO" && (cor.chapter_hint is .Some(13u16))
+
+    let trail = extract_book_hint("all things work together for good romans", true, false, empty_vocab)
+    assert trail.has_books && trail.code1 == "ROM"
+
+    let rev12 = extract_book_hint("What does Revelation chapter 12 mean?", true, false, empty_vocab)
+    assert rev12.has_books && rev12.code1 == "REV" && (rev12.chapter_hint is .Some(12u16))
+}

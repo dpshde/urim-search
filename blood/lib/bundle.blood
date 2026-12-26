@@ -1,0 +1,87 @@
+/// Zero-copy `URIM1` self-contained bundle parser (`REF\tBSB[\tKJV]` TSV + `SearchPackV3` JSON)
+/// in pure zero-capability Blood (`caps: []`, zero `std.Unsafe`).
+namespace urim_search
+
+@derive(Copy)
+pub struct UrimBundleSlice {
+    pub valid: bool,
+    pub verse_count: u64,
+    pub corpus_start: u64,
+    pub corpus_end: u64,
+    pub pack_start: u64,
+    pub pack_end: u64,
+}
+
+fn find_json_u64_field(header: [u8], key: [u8]) -> Option<u64> {
+    let klen = key.len()
+    let hlen = header.len()
+    if klen == 0u64 || hlen < klen + 2u64 { return .None }
+    let pos = std.bytes.find(header, 0u64, hlen, key)
+    if pos >= hlen { return .None }
+    let i = pos + klen
+    while i < hlen && (header[i] == 32u8 || header[i] == 58u8 || header[i] == 9u8) { i += 1 }
+    if i >= hlen || !is_ascii_digit_byte(header[i]) { return .None }
+    let val: u64 = 0
+    while i < hlen && is_ascii_digit_byte(header[i]) {
+        val = val * 10u64 + (header[i] - 48u8).to_u64()
+        i += 1
+    }
+    .Some(val)
+}
+
+/// Parses an uncompressed UTF-8 `URIM1` bundle header and returns exact byte offsets
+/// for the embedded TSV corpus and `SearchPackV3` JSON payloads.
+pub fn parse_urim_bundle_slices(raw: [u8]) -> UrimBundleSlice {
+    let empty = UrimBundleSlice {
+        valid: false, verse_count: 0u64,
+        corpus_start: 0u64, corpus_end: 0u64,
+        pack_start: 0u64, pack_end: 0u64,
+    }
+    let n = raw.len()
+    if n < 32u64 { return empty }
+    let nl1 = std.bytes.find_byte(raw, 0u64, n, 10u8)
+    if nl1 >= n || nl1 < 5u64 { return empty }
+    let m_end = if raw[nl1 - 1u64] == 13u8 { nl1 - 1u64 } else { nl1 }
+    if m_end != 5u64
+        || raw[0] != 85u8 || raw[1] != 82u8 || raw[2] != 73u8
+        || raw[3] != 77u8 || raw[4] != 49u8
+    {
+        return empty
+    }
+    let nl2 = std.bytes.find_byte(raw, nl1 + 1u64, n, 10u8)
+    if nl2 >= n { return empty }
+    let header = raw[nl1 + 1u64..nl2]
+    let .Some(corpus_bytes) = find_json_u64_field(header, "\"corpusBytes\"") else { return empty }
+    let .Some(pack_bytes) = find_json_u64_field(header, "\"packBytes\"") else { return empty }
+    let verse_count: u64 = match find_json_u64_field(header, "\"verseCount\"") {
+        .Some(v) => v
+        .None => 0u64
+    }
+    let body_start = nl2 + 1u64
+    let corpus_end = body_start + corpus_bytes
+    if corpus_end > n { return empty }
+    let pack_start = corpus_end
+    if pack_start < n && raw[pack_start] == 13u8 { pack_start += 1u64 }
+    if pack_start < n && raw[pack_start] == 10u8 { pack_start += 1u64 }
+    let pack_end = pack_start + pack_bytes
+    if pack_end > n { return empty }
+    UrimBundleSlice {
+        valid: true,
+        verse_count,
+        corpus_start: body_start,
+        corpus_end,
+        pack_start,
+        pack_end,
+    }
+}
+
+/// Compiles an uncompressed UTF-8 `URIM1` bundle directly into a 16-byte-aligned
+/// zero-copy `ILGX` binary snapshot buffer. Returns written byte length, `-1` on invalid
+/// bundle, or `-2` if `bin_out` is too small.
+pub fn compile_urim_bundle(bundle_raw: [u8], mut bin_out: [u8]) -> i64 {
+    let s = parse_urim_bundle_slices(bundle_raw)
+    if !s.valid { return -1i64 }
+    let corpus = bundle_raw[s.corpus_start..s.corpus_end]
+    let pack = bundle_raw[s.pack_start..s.pack_end]
+    compile_search_pack(corpus, pack, mut bin_out)
+}

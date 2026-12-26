@@ -1,0 +1,12 @@
+{
+  "$schema": "https://schemas.agentskills.io/discovery/0.2.0/schema.json",
+  "skills": [
+    {
+      "name": "urim-search",
+      "type": "skill-md",
+      "description": "Integrate, query, debug (explain), and extend urim-search — an offline, portable, zero-ML deterministic Scripture search engine across Rust, WASM/JS, Python, C-FFI, Blood, CLI, and offline stdio MCP.",
+      "url": "/skills/urim-search/SKILL.md",
+      "digest": "sha256:63f74349aed6973cb138cd93b08cc644bc360f739cd17b3ce22e702aef50642b"
+    }
+  ]
+}

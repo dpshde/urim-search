@@ -1,0 +1,15 @@
+/// C-ABI / 0-import WASM / standalone native CLI & benchmark wrapper for `urim_search`.
+/// Depends on the pure zero-capability `urim_search` library package at the repository root.
+Package {
+    name: "urim_search_cabi"
+    version: "0.1.0"
+    entry: "urim_search_cabi.main"
+    caps: [.Fs, .Stdio, .Clock, .Env]
+    test_caps: [.Fs, .Stdio, .Clock, .Env]
+    deps: [
+        Dep { name: "urim_search", source: .Path { path: "../.." } }
+    ]
+    ffi: Ffi {
+        symbols: ["urim_*"]
+    }
+}

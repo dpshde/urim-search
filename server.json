@@ -1,0 +1,19 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.dpshde/urim-search",
+  "description": "Offline, portable, zero-ML deterministic Scripture search engine (<0.5ms, full-canon Context Guard, glass-box explain) over stdio MCP.",
+  "repository": {
+    "url": "https://github.com/dpshde/urim-search",
+    "source": "github"
+  },
+  "version": "0.1.0",
+  "packages": [
+    {
+      "registryType": "oci",
+      "identifier": "ghcr.io/dpshde/urim-search:0.1.0",
+      "transport": {
+        "type": "stdio"
+      }
+    }
+  ]
+}

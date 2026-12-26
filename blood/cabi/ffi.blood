@@ -1,0 +1,47 @@
+/// 100% safe C-FFI and 0-import WASM export surface wrapping the pure `urim_search` library.
+/// Zero `std.Unsafe`, zero global mutable state, 100% thread-safe / re-entrant.
+namespace urim_search_cabi
+
+/// Compiles a UTF-8 `URIM1` bundle into a caller-allocated 16-byte-aligned `ILGX` snapshot.
+/// Returns byte length written, `-1` on invalid bundle, or `-2` if `bin_out` is too small.
+@export("urim_compile_bundle")
+pub fn urim_compile_bundle(bundle_raw: [u8], mut bin_out: [u8]) -> i64 {
+    urim_search.compile_urim_bundle(bundle_raw, mut bin_out)
+}
+
+/// Compiles `(corpus TSV/JSON, SearchPackV3 JSON)` into a caller-allocated `ILGX` snapshot.
+@export("urim_compile_pack")
+pub fn urim_compile_pack(corpus_raw: [u8], pack_json: [u8], mut bin_out: [u8]) -> i64 {
+    urim_search.compile_search_pack(corpus_raw, pack_json, mut bin_out)
+}
+
+/// Returns verse count indexed in a compiled `ILGX` snapshot, or `0` if invalid.
+@export("urim_snapshot_verse_count")
+pub fn urim_snapshot_verse_count(ilgx: [u8]) -> i64 {
+    urim_search.snapshot_verse_count(ilgx).to_i64()
+}
+
+/// Zero-copy `v10-Det` deterministic Scripture search directly over a compiled `ILGX` snapshot.
+/// Writes JSON matching Rust `urim-search` byte-for-byte.
+@export("urim_search")
+pub fn urim_search(
+    ilgx: [u8],
+    query_b: [u8],
+    active_tr_b: [u8],
+    limit: u32,
+    ignore_book_hint: u32,
+    mut out: [u8],
+) -> i64 {
+    if !urim_search.is_valid_snapshot(ilgx) { return -1i64 }
+    let q = urim_search.bytes_to_str_unchecked_ascii(query_b)
+    let tr = if active_tr_b.is_empty() { "BSB" } else { urim_search.bytes_to_str_unchecked_ascii(active_tr_b) }
+    let sc = urim_search.search_scratch_new(urim_search.ilgx_n_docs(ilgx), urim_search.ilgx_n_labels(ilgx))
+    let res = urim_search.search_snapshot(ilgx, q, tr, limit.to_u64(), ignore_book_hint != 0u32, mut sc)
+    urim_search.write_search_response_json(res, mut out)
+}
+
+/// Writes the canonical 85-book catalog JSON array into `mut out`.
+@export("urim_books")
+pub fn urim_books(mut out: [u8]) -> i64 {
+    urim_search.write_books_catalog_json(mut out)
+}

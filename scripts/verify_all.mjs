@@ -6,8 +6,9 @@
  *   3. JS/TS WASM package end-to-end tests (`createSearch`, `createSearchFromPack`, `explain`, `info`, `books`)
  *   4. 56 golden parity vectors (`bench/golden-vectors.json`) + WASM latency check
  *   5. Native Python `urim_search` C-FFI parity check against WASM
- *   6. Standalone `urim` CLI smoke test (`info`, `query`, `explain`, `bench`)
- *   7. Hygiene checks (zero API keys, 40-char pinned GitHub Actions)
+ *   6. Standalone `urim` CLI & stdio MCP server smoke test (`info`, `query`, `explain`, `mcp`)
+ *   7. Agent discovery manifests (`llms.txt`, `llms-full.txt`, `SKILL.md`, `.well-known/agent-skills/index.json`, `AGENTS.md`, `server.json`)
+ *   8. Hygiene checks (zero API keys, 40-char pinned GitHub Actions)
  */
 
 import assert from "node:assert/strict";
@@ -32,7 +33,7 @@ function sha256(p) {
   return crypto.createHash("sha256").update(fs.readFileSync(p)).digest("hex");
 }
 
-console.log("[1/7] Rust zero-dep + #![forbid(unsafe_code)] + strict cargo tests...");
+console.log("[1/8] Rust zero-dep + #![forbid(unsafe_code)] + strict cargo tests...");
 const coreToml = fs.readFileSync(path.join(ROOT, "crates/urim-search/Cargo.toml"), "utf8");
 const depsSection = coreToml.split("[dependencies]")[1] || "";
 assert.equal(depsSection.trim(), "", "crates/urim-search must have ZERO external dependencies");
@@ -43,12 +44,16 @@ run("cargo", ["test", "-p", "urim-search", "-p", "urim-ffi"], {
 });
 console.log("  OK: Rust core + FFI tests passed (0 deps, forbid(unsafe_code))");
 
-console.log("[2/7] Zero-drift mirror & manifest version verification...");
+console.log("[2/8] Zero-drift mirror & manifest version verification...");
 const cargoVer = fs.readFileSync(path.join(ROOT, "Cargo.toml"), "utf8").match(/version\s*=\s*"([^"]+)"/)[1];
 const jsVer = JSON.parse(fs.readFileSync(path.join(ROOT, "packages/js/package.json"), "utf8")).version;
 const pyVer = fs.readFileSync(path.join(ROOT, "packages/python/pyproject.toml"), "utf8").match(/^version\s*=\s*"([^"]+)"/m)[1];
+const bloodRootVer = fs.readFileSync(path.join(ROOT, "package.blood"), "utf8").match(/version:\s*"([^"]+)"/)[1];
+const bloodCabiVer = fs.readFileSync(path.join(ROOT, "blood/cabi/package.blood"), "utf8").match(/version:\s*"([^"]+)"/)[1];
 assert.equal(jsVer, cargoVer, "JS version mismatch");
 assert.equal(pyVer, cargoVer, "Python version mismatch");
+assert.equal(bloodRootVer, cargoVer, "package.blood version mismatch");
+assert.equal(bloodCabiVer, cargoVer, "blood/cabi/package.blood version mismatch");
 const mirrors = [
   ["target/wasm32-unknown-unknown/release/urim_wasm.wasm", "packages/js/urim_wasm.wasm"],
   ["data/urim-bundle.urim.gz", "packages/js/urim-bundle.urim.gz"],
@@ -61,9 +66,9 @@ const mirrors = [
 for (const [a, b] of mirrors) {
   assert.equal(sha256(path.join(ROOT, a)), sha256(path.join(ROOT, b)), `Mirror drift: ${a} != ${b}`);
 }
-console.log(`  OK: All ${mirrors.length} mirrors & 3 package manifests synced at v${cargoVer}`);
+console.log(`  OK: All ${mirrors.length} mirrors & 5 package manifests synced at v${cargoVer}`);
 
-console.log("[3/7] JS/TS WASM package end-to-end verification...");
+console.log("[3/8] JS/TS WASM package end-to-end verification...");
 const { createSearch } = await import(path.join(ROOT, "packages/js/index.js"));
 const urim = await createSearch();
 const info = urim.info();
@@ -90,10 +95,10 @@ assert.equal(kjv.results[0].ref, "JHN.3.16");
 assert.ok(kjv.results[0].text.toLowerCase().includes("begotten"));
 console.log("  OK: JS/WASM createSearch, explain, Context Guard, BSB+KJV & OOV checks passed");
 
-console.log("[4/7] 56 golden parity vectors...");
+console.log("[4/8] 56 golden parity vectors...");
 console.log("  " + run("bun", ["bench/verify_golden.mjs"]).trim());
 
-console.log("[5/7] Native Python C-FFI parity vs WASM...");
+console.log("[5/8] Native Python C-FFI parity vs WASM...");
 const pyCheck = run("python3", [
   "-c",
   `
@@ -115,7 +120,7 @@ assert.equal(pyOut.lot, lot.results[0].ref);
 assert.equal(pyOut.trap, trap.results[0].ref);
 console.log(`  OK: Python C-FFI matches WASM identically (${pyOut.lot}, ${pyOut.trap})`);
 
-console.log("[6/7] Standalone urim CLI smoke test...");
+console.log("[6/8] Standalone urim CLI & stdio MCP server smoke test...");
 const cliBin = path.join(ROOT, "target/release/urim");
 const cliInfo = JSON.parse(run(cliBin, ["info", "--json"]));
 assert.equal(cliInfo.verseCount, 31086);
@@ -124,9 +129,39 @@ assert.equal(cliQ.results[0].ref, "1TI.6.10");
 const cliExp = JSON.parse(run(cliBin, ["explain", "should a suffering person curse god and die", "--json"]));
 assert.equal(cliExp.evaluativeQuestion, true);
 assert.notEqual(cliExp.results[0].ref, "JOB.2.9");
-console.log("  OK: urim CLI (info, query, explain) passed");
 
-console.log("[7/7] Supply-chain & secret hygiene check...");
+// Stdio MCP JSON-RPC 2.0 round-trip
+const mcpInput = [
+  JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: {} }),
+  JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/list", params: {} }),
+  JSON.stringify({ jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "urim_search", arguments: { query: "is it a sin to play the lottery", limit: 3 } } }),
+  JSON.stringify({ jsonrpc: "2.0", id: 4, method: "tools/call", params: { name: "urim_explain", arguments: { query: "should a suffering person curse god and die", limit: 3 } } }),
+  JSON.stringify({ jsonrpc: "2.0", id: 5, method: "resources/read", params: { uri: "urim://info" } }),
+].join("\n") + "\n";
+const mcpRaw = run(cliBin, ["mcp"], { input: mcpInput }).trim().split("\n").map((l) => JSON.parse(l));
+assert.equal(mcpRaw.length, 5, `Expected 5 MCP responses, got ${mcpRaw.length}`);
+assert.equal(mcpRaw[0].result.serverInfo.name, "urim-search");
+assert.equal(mcpRaw[1].result.tools.length, 4);
+const mcpSearch = JSON.parse(mcpRaw[2].result.content[0].text);
+assert.equal(mcpSearch.results[0].ref, "1TI.6.10");
+const mcpExplain = JSON.parse(mcpRaw[3].result.content[0].text);
+assert.equal(mcpExplain.evaluativeQuestion, true);
+assert.notEqual(mcpExplain.results[0].ref, "JOB.2.9");
+const mcpInfo = JSON.parse(mcpRaw[4].result.contents[0].text);
+assert.equal(mcpInfo.verseCount, 31086);
+console.log("  OK: urim CLI (info, query, explain) + stdio MCP (4 tools, 2 resources) passed");
+
+console.log("[7/8] Agent discovery files (llms.txt, llms-full.txt, SKILL.md, index.json, AGENTS.md, server.json)...");
+for (const reqFile of ["llms.txt", "llms-full.txt", "AGENTS.md", "server.json", "skills/urim-search/SKILL.md", ".well-known/agent-skills/index.json"]) {
+  assert.ok(fs.existsSync(path.join(ROOT, reqFile)), `Missing agent file: ${reqFile}`);
+}
+const skillIdx = JSON.parse(fs.readFileSync(path.join(ROOT, ".well-known/agent-skills/index.json"), "utf8"));
+const expectedDigest = `sha256:${sha256(path.join(ROOT, "skills/urim-search/SKILL.md"))}`;
+assert.equal(skillIdx.skills[0].digest, expectedDigest, "SKILL.md digest drift in .well-known/agent-skills/index.json");
+assert.equal(JSON.parse(fs.readFileSync(path.join(ROOT, "server.json"), "utf8")).version, cargoVer);
+console.log("  OK: Agent discovery manifests & SKILL.md SHA-256 verified");
+
+console.log("[8/8] Supply-chain & secret hygiene check...");
 const wfDir = path.join(ROOT, ".github/workflows");
 if (fs.existsSync(wfDir)) {
   for (const f of fs.readdirSync(wfDir).filter((x) => x.endsWith(".yml"))) {

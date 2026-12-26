@@ -337,7 +337,8 @@ fn is_query_stopword(s: &str) -> bool {
     matches!(
         s,
         "verses" | "passage" | "passages" | "chapters" | "mean" | "means" | "meaning"
-            | "according" | "biblical"
+            | "according" | "biblical" | "shouldnt" | "wouldnt" | "couldnt"
+            | "havent" | "hasnt" | "hadnt" | "wasnt" | "werent"
     ) || is_stopword(s)
 }
 

@@ -1,6 +1,9 @@
 # Build & cache outputs
 /target/
 /dist/
+/blood/build/
+/.blood/
+package.lock
 node_modules/
 __pycache__/
 *.pyc

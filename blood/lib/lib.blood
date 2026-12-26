@@ -1,0 +1,62 @@
+/// `urim_search`: Pure-Blood, zero-capability (`caps: []`), zero-`std.Unsafe`, zero-dependency
+/// offline deterministic Scripture search engine (`v10-Det`, `SearchPackV3`, `URIM1` bundle).
+///
+/// Maintained in lockstep with Rust `crates/urim-search` in `dpshde/urim-search`.
+namespace urim_search
+
+/// Library version (lockstep with `Cargo.toml`, `packages/js`, `packages/python`, `package.blood`).
+pub fn version() -> str {
+    "0.1.0"
+}
+
+/// Validates and returns whether a compiled `ILGX` binary snapshot is well-formed.
+pub fn is_valid_snapshot(ilgx: [u8]) -> bool {
+    ilgx_valid(ilgx)
+}
+
+/// Returns the number of canonical verses indexed inside a compiled `ILGX` snapshot.
+pub fn snapshot_verse_count(ilgx: [u8]) -> u64 {
+    if !ilgx_valid(ilgx) { return 0u64 }
+    ilgx_n_docs(ilgx)
+}
+
+/// Returns whether full-canon Context Guard (`cg`) is active inside `ilgx`.
+pub fn snapshot_has_context_guard(ilgx: [u8]) -> bool {
+    ilgx_valid(ilgx) && ilgx_has_cg(ilgx)
+}
+
+/// Executes a deterministic `v10-Det` Scripture search directly over a compiled `ILGX` snapshot.
+pub fn search_snapshot(
+    ilgx: [u8],
+    query: str,
+    translation: str,
+    limit: u64,
+    ignore_book_hint: bool,
+    mut scratch: SearchScratch,
+) -> ScriptureSearchResponse {
+    search_scripture_ilgx(ilgx, query, translation, limit, ignore_book_hint, mut scratch)
+}
+
+/// Convenience one-shot search allocating a fresh scratchpad (prefer `search_snapshot` in loops).
+pub fn search_once(ilgx: [u8], query: str, limit: u64) -> ScriptureSearchResponse {
+    let sc = search_scratch_new(ilgx_n_docs(ilgx), ilgx_n_labels(ilgx))
+    search_scripture_ilgx(ilgx, query, "BSB", limit, false, mut sc)
+}
+
+/// Writes the canonical 85-book catalog JSON array into `mut out`.
+pub fn write_books_catalog_json(mut out: [u8]) -> i64 {
+    let w = slice_pos_new()
+    out_byte(mut out, mut w, 91u8)
+    let i: u64 = 0
+    while i < 85u64 {
+        if i > 0u64 { out_byte(mut out, mut w, 44u8) }
+        out_str(mut out, mut w, "{\"code\":")
+        out_json_escaped(mut out, mut w, BOOK_CODES[i])
+        out_str(mut out, mut w, ",\"order\":")
+        out_u64(mut out, mut w, i)
+        out_byte(mut out, mut w, 125u8)
+        i += 1
+    }
+    out_byte(mut out, mut w, 93u8)
+    if w.overflow { -2i64 } else { w.pos.to_i64() }
+}

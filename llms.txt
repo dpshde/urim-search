@@ -1,0 +1,37 @@
+# Urim Search
+
+> Offline, portable, zero-ML deterministic Scripture search engine (`< 0.5 ms` WASM, `0.15 ms` native, `1.45 MB` pack / `3.18 MB` pre-aligned BSB+KJV bundle, full-canon Context Guard).
+
+Urim Search is a single-source `#![forbid(unsafe_code)]`, zero-dependency Rust engine with native Blood (`caps: []`), WebAssembly (`npm`), Python (`PyPI`), C99 FFI, standalone CLI, and stdio MCP (`urim mcp`) interfaces.
+
+## Quick Start & Packages
+
+- **JS / TS (`npm i urim-search`):** `const urim = await createSearch(); urim.query("is it a sin to play the lottery", { limit: 5 })` — works in Node 18+, Bun, Deno, browsers, and Cloudflare Workers ([packages/js/README.md](./packages/js/README.md), [index.d.ts](./packages/js/index.d.ts))
+- **Rust (`cargo add urim-search`):** `Engine::from_bundle_str(&bundle)?.search(q, &opts)` — 0 external deps, `#![forbid(unsafe_code)]` ([crates/urim-search/src/lib.rs](./crates/urim-search/src/lib.rs))
+- **Python (`pip install urim-search`):** `create_search().search("job layoff and unemployment", limit=5)` — stdlib `ctypes` + `gzip`, 0 external deps ([packages/python/README.md](./packages/python/README.md))
+- **Blood (`urim_search`):** Zero-capability (`caps: []`), zero-`std.Unsafe` Blood library + `urim_search_cabi` 0-import WASM/CLI/staticlib ([package.blood](./package.blood), [blood/lib/lib.blood](./blood/lib/lib.blood))
+- **Standalone CLI & Stdio MCP:** `urim "love your enemies"`, `urim explain "curse god and die"`, `urim mcp` ([crates/urim-cli/src/main.rs](./crates/urim-cli/src/main.rs), [server.json](./server.json))
+
+## Agent Discovery & MCP
+
+- [Full Single-Read Documentation (llms-full.txt)](./llms-full.txt): Complete README + architecture, wire format, distillation, benchmarks, and integration guides concatenated in one plain-text Markdown file
+- [Agent Skill (SKILL.md)](./skills/urim-search/SKILL.md): Ready-to-install skill for integrating, querying, debugging (`explain`), and extending `urim-search`
+- [Agent Skills Discovery Index (.well-known/agent-skills/index.json)](./.well-known/agent-skills/index.json): Machine-readable `agentskills.io/discovery/0.2.0` manifest with SHA-256 digest
+- [Agent Engineering Guide (AGENTS.md)](./AGENTS.md): Single-source, zero-drift, Blood parity, and leak-free benchmark invariants
+- [MCP Server Manifest (server.json)](./server.json): Local offline stdio MCP server (`urim mcp`) exposing `urim_search`, `urim_explain`, `urim_info`, and `urim_books`
+
+## Architecture & Specifications
+
+- [README](./README.md): Overview, quickstart, Mermaid pipeline diagram, and headline benchmarks
+- [How It Works — Architecture](./docs/architecture.md): Flat-arena memory layout, 10-channel WAND postings, dual BSB+KJV indexing, ±3 pericope diffusion, full-canon Context Guard, QPP-NQC confidence
+- [Wire Format Spec (SearchPackV3 & UrimBundleV1)](./docs/pack-format.md): Exact UTF-8 `URIM1` bundle envelope and `SearchPackV3` schema
+- [Offline Distillation Guide](./docs/distillation.md): Reproducing `SearchPackV3` from CC0/PD/CC-BY inputs with Gemini Decisions API v2 or local Ollama/vLLM
+- [Benchmarks & Red-Team Audit](./docs/benchmarks.md): Zero-touch `Holdout-V2` (150 queries) + un-handicapped `Blind-280` & `GQ-Blind-154` matrices and honest neural limits
+- [Integration Guide](./docs/integration.md): Browsers, Cloudflare Workers, Interleaf / `route.bible` pack-only hosts, iOS/Swift C-FFI, Go `wazero`, and hybrid dense reranking
+
+## Artifacts, Pipeline & Benchmarks
+
+- [Prebuilt Open Artifacts & Checksums](./data/checksums.sha256): `search-pack.json.br` (`1.45 MB`), `urim-bundle.urim.br` (`3.18 MB`), `urim-bundle.urim.gz` (`4.16 MB`)
+- [Reproducible Pipeline](./pipeline/README.md): [sources.json](./pipeline/sources.json), [oov_lexicon.json](./pipeline/oov_lexicon.json), [distill_pack.mjs](./pipeline/distill_pack.mjs), [build_bundle.mjs](./pipeline/build_bundle.mjs), [verify_pack.mjs](./pipeline/verify_pack.mjs)
+- [Leak-Free Evaluation Suite](./bench/README.md): [golden-vectors.json](./bench/golden-vectors.json) (56 vectors), [holdout-v2.json](./bench/holdout-v2.json) (150 virgin queries), [eval_holdout_v2.mjs](./bench/eval_holdout_v2.mjs), [eval_baselines.py](./bench/eval_baselines.py)
+- [License & Third-Party Provenance](./THIRD_PARTY_NOTICES.md): MIT code; CC0 BSB, Public Domain KJV & Nave's, CC-BY 4.0 OpenBible topics/xrefs

@@ -1,0 +1,1140 @@
+/// Zero-copy flat binary `ILGX` v1 search + corpus pack compiler and reader in Blood `0.0.23`
+/// (0 `std.Unsafe`, 0 external deps, 16-byte aligned, binary-search string & numeric tables).
+///
+/// Enables the exact same single-source `v6-Det` + `plan_capture` code path to run natively
+/// (CLI / stdio MCP with instant `.ilgx` cold start), via C-FFI (`staticlib`/`cdylib`), and in
+/// 0-import `wasm32-unknown-unknown` with ZERO global mutable state and ZERO index deserialization.
+namespace urim_search
+
+pub const ILGX_MAGIC: u32 = 0x5847_4C49u32 // "ILGX" LE
+pub const ILGX_HDR_BYTES: u64 = 256u64     // 64 x u32, 16-byte aligned
+
+@inline
+fn align16(n: u64) -> u64 {
+    (n + 15u64) & 0xFFFF_FFFF_FFFF_FFF0u64
+}
+
+@inline
+fn load_f32_le(bin: [u8], off: u64) -> f32 {
+    std.f32.from_bits(std.bytes.load_u32_le(bin, off))
+}
+
+@inline
+fn ilgx_u32(bin: [u8], slot: u64) -> u32 {
+    std.bytes.load_u32_le(bin, slot * 4u64)
+}
+
+@inline
+fn ilgx_set_u32(mut bin: [u8], slot: u64, v: u32) {
+    std.bytes.store_u32_le_slice(mut bin, slot * 4u64, v)
+}
+
+@inline
+pub fn ilgx_valid(bin: [u8]) -> bool {
+    if bin.len() < ILGX_HDR_BYTES { return false }
+    if ilgx_u32(bin, 0) != ILGX_MAGIC || ilgx_u32(bin, 1) != 1u32 { return false }
+    ilgx_u32(bin, 2).to_u64() <= bin.len()
+}
+
+@inline
+pub fn ilgx_n_docs(bin: [u8]) -> u64 {
+    ilgx_u32(bin, 3).to_u64()
+}
+
+@inline
+pub fn ilgx_has_prom(bin: [u8]) -> bool {
+    (ilgx_u32(bin, 4) & 1u32) != 0u32
+}
+
+@inline
+pub fn ilgx_has_cg(bin: [u8]) -> bool {
+    (ilgx_u32(bin, 4) & 2u32) != 0u32
+}
+
+@inline
+pub fn ilgx_pack_aligned(bin: [u8]) -> bool {
+    (ilgx_u32(bin, 4) & 4u32) != 0u32
+}
+
+@inline
+pub fn ilgx_n_labels(bin: [u8]) -> u64 {
+    ilgx_u32(bin, 8).to_u64()
+}
+
+// ---------------------------------------------------------------------------
+// Zero-Copy Accessors on `bin: [u8]`
+// ---------------------------------------------------------------------------
+
+@inline
+fn cmp_bytes_lex(a: [u8], b: [u8]) -> i32 {
+    let al = a.len()
+    let bl = b.len()
+    let m = if al < bl { al } else { bl }
+    let i: u64 = 0
+    while i < m {
+        if a[i] < b[i] { return -1i32 }
+        if a[i] > b[i] { return 1i32 }
+        i += 1
+    }
+    if al < bl { -1i32 } else if al > bl { 1i32 } else { 0i32 }
+}
+
+/// Binary searches a sorted table where each record starts with `(key_off: u32, key_len: u16)`.
+/// Returns record index `0..count-1` or `-1` if absent.
+fn ilgx_bsearch_str(bin: [u8], tbl_off: u64, count: u64, stride: u64, str_off: u64, needle: [u8]) -> i64 {
+    let lo: u64 = 0
+    let hi: u64 = count
+    while lo < hi {
+        let mid = lo + (hi - lo) / 2u64
+        let rec = tbl_off + mid * stride
+        let ko = std.bytes.load_u32_le(bin, rec).to_u64()
+        let kl = std.bytes.load_u16_le(bin, rec + 4u64).to_u64()
+        let key_b = bin[str_off + ko..str_off + ko + kl]
+        let c = cmp_bytes_lex(key_b, needle)
+        if c == 0i32 { return mid.to_i64() }
+        if c < 0i32 { lo = mid + 1u64 } else { hi = mid }
+    }
+    -1i64
+}
+
+@inline
+pub fn ilgx_ref_bytes(bin: [u8], doc_idx: u64) -> [u8] {
+    let mo = ilgx_u32(bin, 25).to_u64() + doc_idx * 20u64
+    let ro = std.bytes.load_u32_le(bin, mo).to_u64()
+    let rl = std.bytes.load_u16_le(bin, mo + 12u64).to_u64()
+    let base = ilgx_u32(bin, 26).to_u64()
+    bin[base + ro..base + ro + rl]
+}
+
+@inline
+pub fn ilgx_bsb_bytes(bin: [u8], doc_idx: u64) -> [u8] {
+    let mo = ilgx_u32(bin, 25).to_u64() + doc_idx * 20u64
+    let bo = std.bytes.load_u32_le(bin, mo + 4u64).to_u64()
+    let bl = std.bytes.load_u16_le(bin, mo + 14u64).to_u64()
+    let base = ilgx_u32(bin, 27).to_u64()
+    bin[base + bo..base + bo + bl]
+}
+
+@inline
+pub fn ilgx_kjv_bytes(bin: [u8], doc_idx: u64) -> [u8] {
+    let mo = ilgx_u32(bin, 25).to_u64() + doc_idx * 20u64
+    let kl = std.bytes.load_u16_le(bin, mo + 16u64).to_u64()
+    if kl == 0u64 { return "" }
+    let ko = std.bytes.load_u32_le(bin, mo + 8u64).to_u64()
+    let base = ilgx_u32(bin, 28).to_u64()
+    bin[base + ko..base + ko + kl]
+}
+
+@inline
+pub fn ilgx_text_for_bytes(bin: [u8], doc_idx: u64, active_tr: str) -> [u8] {
+    let mo = ilgx_u32(bin, 25).to_u64() + doc_idx * 20u64
+    let kl = std.bytes.load_u16_le(bin, mo + 16u64).to_u64()
+    if (active_tr == "KJV" || active_tr == "kjv") && kl > 0u64 {
+        let ko = std.bytes.load_u32_le(bin, mo + 8u64).to_u64()
+        let base = ilgx_u32(bin, 28).to_u64()
+        return bin[base + ko..base + ko + kl]
+    }
+    let bo = std.bytes.load_u32_le(bin, mo + 4u64).to_u64()
+    let bl = std.bytes.load_u16_le(bin, mo + 14u64).to_u64()
+    let base = ilgx_u32(bin, 27).to_u64()
+    bin[base + bo..base + bo + bl]
+}
+
+pub fn ilgx_lookup_ref(bin: [u8], ref_b: [u8]) -> Option<u32> {
+    let n = ilgx_n_docs(bin)
+    let tbl = ilgx_u32(bin, 29).to_u64()
+    let lo: u64 = 0
+    let hi: u64 = n
+    while lo < hi {
+        let mid = lo + (hi - lo) / 2u64
+        let d_idx = std.bytes.load_u32_le(bin, tbl + mid * 4u64)
+        let rb = ilgx_ref_bytes(bin, d_idx.to_u64())
+        let c = cmp_bytes_lex(rb, ref_b)
+        if c == 0i32 { return .Some(d_idx) }
+        if c < 0i32 { lo = mid + 1u64 } else { hi = mid }
+    }
+    .None
+}
+
+@inline
+pub fn ilgx_doc(bin: [u8], idx: u64) -> SearchDoc {
+    let o = ilgx_u32(bin, 30).to_u64() + idx * 24u64
+    SearchDoc {
+        idx: idx.to_u16(),
+        book_idx: bin[o],
+        pop_byte: bin[o + 1u64],
+        prom: bin[o + 2u64],
+        chapter: std.bytes.load_u16_le(bin, o + 4u64),
+        verse: std.bytes.load_u16_le(bin, o + 6u64),
+        nt_off: std.bytes.load_u32_le(bin, o + 8u64),
+        nq_off: std.bytes.load_u32_le(bin, o + 12u64),
+        nt_len: std.bytes.load_u16_le(bin, o + 16u64),
+        nq_len: std.bytes.load_u16_le(bin, o + 18u64),
+    }
+}
+
+@inline
+pub fn ilgx_doc_cg_bad(bin: [u8], idx: u64) -> u8 {
+    let o = ilgx_u32(bin, 30).to_u64() + idx * 24u64
+    bin[o + 3u64]
+}
+
+@inline
+pub fn ilgx_doc_chap_id(bin: [u8], idx: u64) -> i32 {
+    let o = ilgx_u32(bin, 30).to_u64() + idx * 24u64
+    std.bytes.load_u32_le(bin, o + 20u64).to_i32()
+}
+
+@inline
+pub fn ilgx_doc_prior(bin: [u8], idx: u64) -> f32 {
+    let base = ilgx_u32(bin, 31).to_u64()
+    load_f32_le(bin, base + idx * 4u64)
+}
+
+@inline
+pub fn ilgx_doc_cg_risk(bin: [u8], idx: u64) -> f32 {
+    if !ilgx_has_cg(bin) { return 0.0f32 }
+    let base = ilgx_u32(bin, 32).to_u64()
+    load_f32_le(bin, base + idx * 4u64)
+}
+
+@inline
+pub fn ilgx_norm_text_bytes(bin: [u8], doc: SearchDoc) -> [u8] {
+    let base = ilgx_u32(bin, 33).to_u64()
+    let s = base + doc.nt_off.to_u64()
+    bin[s..s + doc.nt_len.to_u64()]
+}
+
+@inline
+pub fn ilgx_norm_q_bytes(bin: [u8], doc: SearchDoc) -> [u8] {
+    let base = ilgx_u32(bin, 34).to_u64()
+    let s = base + doc.nq_off.to_u64()
+    bin[s..s + doc.nq_len.to_u64()]
+}
+
+pub fn ilgx_lookup_unified(bin: [u8], key: [u8]) -> Option<UnifiedTermMeta> {
+    let cnt = ilgx_u32(bin, 5).to_u64()
+    let tbl = ilgx_u32(bin, 35).to_u64()
+    let sp = ilgx_u32(bin, 57).to_u64()
+    let hit = ilgx_bsearch_str(bin, tbl, cnt, 32u64, sp, key)
+    if hit < 0i64 { return .None }
+    let r = tbl + hit.to_u64() * 32u64
+    .Some(UnifiedTermMeta {
+        pool_off: std.bytes.load_u32_le(bin, r + 8u64),
+        pool_len: std.bytes.load_u32_le(bin, r + 12u64),
+        raw_df: std.bytes.load_u32_le(bin, r + 16u64),
+        bsb_df: std.bytes.load_u32_le(bin, r + 20u64),
+        dense_idx: std.bytes.load_u32_le(bin, r + 24u64).to_i32(),
+        sc_scale: load_f32_le(bin, r + 28u64),
+    })
+}
+
+@inline
+pub fn ilgx_posting(bin: [u8], idx: u64) -> PostingEntry {
+    let o = ilgx_u32(bin, 36).to_u64() + idx * 8u64
+    PostingEntry {
+        sc: load_f32_le(bin, o),
+        id: std.bytes.load_u16_le(bin, o + 4u64),
+        sc2: bin[o + 6u64],
+        cr_idx: bin[o + 7u64],
+    }
+}
+
+@inline
+pub fn ilgx_dense_byte(bin: [u8], offset: u64) -> u8 {
+    bin[ilgx_u32(bin, 37).to_u64() + offset]
+}
+
+pub fn ilgx_vocab_contains(bin: [u8], key: [u8]) -> bool {
+    let cnt = ilgx_u32(bin, 11).to_u64()
+    if cnt == 0u64 { return false }
+    let tbl = ilgx_u32(bin, 38).to_u64()
+    let sp = ilgx_u32(bin, 57).to_u64()
+    ilgx_bsearch_str(bin, tbl, cnt, 12u64, sp, key) >= 0i64
+}
+
+pub fn ilgx_vocab_freq(bin: [u8], key: [u8]) -> Option<u32> {
+    let cnt = ilgx_u32(bin, 11).to_u64()
+    if cnt == 0u64 { return .None }
+    let tbl = ilgx_u32(bin, 38).to_u64()
+    let sp = ilgx_u32(bin, 57).to_u64()
+    let hit = ilgx_bsearch_str(bin, tbl, cnt, 12u64, sp, key)
+    if hit < 0i64 { return .None }
+    let r = tbl + hit.to_u64() * 12u64
+    .Some(std.bytes.load_u32_le(bin, r + 8u64))
+}
+
+@inline
+pub fn ilgx_pair_count(bin: [u8]) -> u64 {
+    ilgx_u32(bin, 14).to_u64()
+}
+
+@inline
+pub fn ilgx_xref_count(bin: [u8]) -> u64 {
+    ilgx_u32(bin, 16).to_u64()
+}
+
+@inline
+pub fn ilgx_dense_off(bin: [u8]) -> u64 {
+    ilgx_u32(bin, 37).to_u64()
+}
+
+@inline
+pub fn ilgx_postings_off(bin: [u8]) -> u64 {
+    ilgx_u32(bin, 36).to_u64()
+}
+
+@inline
+pub fn ilgx_norm_text_off(bin: [u8]) -> u64 {
+    ilgx_u32(bin, 33).to_u64()
+}
+
+@inline
+pub fn ilgx_norm_q_off(bin: [u8]) -> u64 {
+    ilgx_u32(bin, 34).to_u64()
+}
+
+pub fn ilgx_lookup_raw_bucket(bin: [u8], bkey: u16) -> Option<(u32, u32)> {
+    let cnt = ilgx_u32(bin, 12).to_u64()
+    let tbl = ilgx_u32(bin, 39).to_u64()
+    let lo: u64 = 0
+    let hi: u64 = cnt
+    while lo < hi {
+        let mid = lo + (hi - lo) / 2u64
+        let r = tbl + mid * 8u64
+        let k = std.bytes.load_u16_le(bin, r)
+        if k == bkey {
+            let blen = std.bytes.load_u16_le(bin, r + 2u64).to_u32()
+            let boff = std.bytes.load_u32_le(bin, r + 4u64)
+            return .Some((boff, blen))
+        }
+        if k < bkey { lo = mid + 1u64 } else { hi = mid }
+    }
+    .None
+}
+
+@inline
+pub fn ilgx_raw_entry_raw(bin: [u8], idx: u64) -> [u8] {
+    let r = ilgx_u32(bin, 40).to_u64() + idx * 16u64
+    let sp = ilgx_u32(bin, 57).to_u64()
+    let ro = std.bytes.load_u32_le(bin, r).to_u64()
+    let rl = std.bytes.load_u16_le(bin, r + 8u64).to_u64()
+    bin[sp + ro..sp + ro + rl]
+}
+
+@inline
+pub fn ilgx_raw_entry_st(bin: [u8], idx: u64) -> [u8] {
+    let r = ilgx_u32(bin, 40).to_u64() + idx * 16u64
+    let sp = ilgx_u32(bin, 57).to_u64()
+    let so = std.bytes.load_u32_le(bin, r + 4u64).to_u64()
+    let sl = std.bytes.load_u16_le(bin, r + 10u64).to_u64()
+    bin[sp + so..sp + so + sl]
+}
+
+@inline
+pub fn ilgx_raw_entry_freq(bin: [u8], idx: u64) -> u32 {
+    let r = ilgx_u32(bin, 40).to_u64() + idx * 16u64
+    std.bytes.load_u32_le(bin, r + 12u64)
+}
+
+@inline
+pub fn ilgx_label(bin: [u8], idx: u64) -> LabelRecord {
+    let r = ilgx_u32(bin, 41).to_u64() + idx * 16u64
+    LabelRecord {
+        pool_off: std.bytes.load_u32_le(bin, r),
+        boost_scale: load_f32_le(bin, r + 4u64),
+        token_count: std.bytes.load_u16_le(bin, r + 8u64),
+        pool_len: std.bytes.load_u16_le(bin, r + 10u64),
+        is_entity: bin[r + 12u64] != 0u8,
+    }
+}
+
+@inline
+pub fn ilgx_label_id(bin: [u8], idx: u64) -> u16 {
+    std.bytes.load_u16_le(bin, ilgx_u32(bin, 42).to_u64() + idx * 2u64)
+}
+
+@inline
+pub fn ilgx_label_w(bin: [u8], idx: u64) -> f32 {
+    load_f32_le(bin, ilgx_u32(bin, 43).to_u64() + idx * 4u64)
+}
+
+pub fn ilgx_lookup_label_tok(bin: [u8], key: [u8]) -> Option<(u32, u32)> {
+    let cnt = ilgx_u32(bin, 10).to_u64()
+    let tbl = ilgx_u32(bin, 44).to_u64()
+    let sp = ilgx_u32(bin, 57).to_u64()
+    let hit = ilgx_bsearch_str(bin, tbl, cnt, 16u64, sp, key)
+    if hit < 0i64 { return .None }
+    let r = tbl + hit.to_u64() * 16u64
+    .Some((std.bytes.load_u32_le(bin, r + 8u64), std.bytes.load_u32_le(bin, r + 12u64)))
+}
+
+@inline
+pub fn ilgx_label_tok_elem(bin: [u8], idx: u64) -> u32 {
+    std.bytes.load_u32_le(bin, ilgx_u32(bin, 45).to_u64() + idx * 4u64)
+}
+
+pub fn ilgx_lookup_pair(bin: [u8], key: [u8]) -> Option<PoolSliceU16> {
+    let cnt = ilgx_u32(bin, 14).to_u64()
+    let tbl = ilgx_u32(bin, 46).to_u64()
+    let sp = ilgx_u32(bin, 57).to_u64()
+    let hit = ilgx_bsearch_str(bin, tbl, cnt, 16u64, sp, key)
+    if hit < 0i64 { return .None }
+    let r = tbl + hit.to_u64() * 16u64
+    .Some(PoolSliceU16 {
+        off: std.bytes.load_u32_le(bin, r + 8u64),
+        len: std.bytes.load_u32_le(bin, r + 12u64),
+    })
+}
+
+@inline
+pub fn ilgx_pair_u16(bin: [u8], idx: u64) -> u16 {
+    std.bytes.load_u16_le(bin, ilgx_u32(bin, 47).to_u64() + idx * 2u64)
+}
+
+pub fn ilgx_lookup_xref(bin: [u8], doc_idx: u16) -> Option<PoolSliceU16> {
+    let cnt = ilgx_u32(bin, 16).to_u64()
+    let tbl = ilgx_u32(bin, 48).to_u64()
+    let lo: u64 = 0
+    let hi: u64 = cnt
+    while lo < hi {
+        let mid = lo + (hi - lo) / 2u64
+        let r = tbl + mid * 12u64
+        let k = std.bytes.load_u16_le(bin, r)
+        if k == doc_idx {
+            return .Some(PoolSliceU16 {
+                off: std.bytes.load_u32_le(bin, r + 4u64),
+                len: std.bytes.load_u32_le(bin, r + 8u64),
+            })
+        }
+        if k < doc_idx { lo = mid + 1u64 } else { hi = mid }
+    }
+    .None
+}
+
+@inline
+pub fn ilgx_xref_u16(bin: [u8], idx: u64) -> u16 {
+    std.bytes.load_u16_le(bin, ilgx_u32(bin, 49).to_u64() + idx * 2u64)
+}
+
+pub fn ilgx_lookup_chapter(bin: [u8], key: [u8]) -> Option<(u32, u32)> {
+    let cnt = ilgx_u32(bin, 18).to_u64()
+    let tbl = ilgx_u32(bin, 50).to_u64()
+    let sp = ilgx_u32(bin, 57).to_u64()
+    let hit = ilgx_bsearch_str(bin, tbl, cnt, 16u64, sp, key)
+    if hit < 0i64 { return .None }
+    let r = tbl + hit.to_u64() * 16u64
+    .Some((std.bytes.load_u32_le(bin, r + 8u64), std.bytes.load_u32_le(bin, r + 12u64)))
+}
+
+@inline
+pub fn ilgx_chap_u16(bin: [u8], idx: u64) -> u16 {
+    std.bytes.load_u16_le(bin, ilgx_u32(bin, 51).to_u64() + idx * 2u64)
+}
+
+pub fn ilgx_lookup_book(bin: [u8], key: [u8]) -> Option<(u32, u32)> {
+    let cnt = ilgx_u32(bin, 20).to_u64()
+    let tbl = ilgx_u32(bin, 52).to_u64()
+    let sp = ilgx_u32(bin, 57).to_u64()
+    let hit = ilgx_bsearch_str(bin, tbl, cnt, 16u64, sp, key)
+    if hit < 0i64 { return .None }
+    let r = tbl + hit.to_u64() * 16u64
+    .Some((std.bytes.load_u32_le(bin, r + 8u64), std.bytes.load_u32_le(bin, r + 12u64)))
+}
+
+@inline
+pub fn ilgx_book_u16(bin: [u8], idx: u64) -> u16 {
+    std.bytes.load_u16_le(bin, ilgx_u32(bin, 53).to_u64() + idx * 2u64)
+}
+
+pub fn ilgx_lookup_syn_group(bin: [u8], key: [u8]) -> i32 {
+    let cnt = ilgx_u32(bin, 22).to_u64()
+    let tbl = ilgx_u32(bin, 54).to_u64()
+    let sp = ilgx_u32(bin, 57).to_u64()
+    let hit = ilgx_bsearch_str(bin, tbl, cnt, 12u64, sp, key)
+    if hit < 0i64 { return -1i32 }
+    let r = tbl + hit.to_u64() * 12u64
+    std.bytes.load_u32_le(bin, r + 8u64).to_i32()
+}
+
+@inline
+pub fn ilgx_syn_group_range(bin: [u8], gid: u64) -> (u32, u32) {
+    let r = ilgx_u32(bin, 55).to_u64() + gid * 8u64
+    (std.bytes.load_u32_le(bin, r), std.bytes.load_u32_le(bin, r + 4u64))
+}
+
+@inline
+pub fn ilgx_syn_term_bytes(bin: [u8], idx: u64) -> [u8] {
+    let r = ilgx_u32(bin, 56).to_u64() + idx * 8u64
+    let sp = ilgx_u32(bin, 57).to_u64()
+    let so = std.bytes.load_u32_le(bin, r).to_u64()
+    let sl = std.bytes.load_u16_le(bin, r + 4u64).to_u64()
+    bin[sp + so..sp + so + sl]
+}
+
+// ---------------------------------------------------------------------------
+// Pack Compiler: `(CorpusStore, ScriptureSearchEngine)` -> Flat `ILGX` Binary
+// ---------------------------------------------------------------------------
+
+struct KeyIdxPair {
+    pub key: str,
+    pub idx: u32,
+}
+
+@derive(Copy)
+struct U16IdxPair {
+    pub key: u16,
+    pub idx: u32,
+}
+
+fn copy_slice_into(mut dst: [u8], pos: u64, src: [u8]) -> bool {
+    if pos + src.len() > dst.len() { return false }
+    let i: u64 = 0
+    let n = src.len()
+    while i < n {
+        dst[pos + i] = src[i]
+        i += 1
+    }
+    true
+}
+
+fn str_pool_push(mut sp: Vec<u8>, s: [u8]) -> (u32, u16) {
+    let off = sp.len().to_u32()
+    let len = if s.len() > 65535u64 { 65535u64 } else { s.len() }
+    let i: u64 = 0
+    while i < len {
+        sp.push(s[i])
+        i += 1
+    }
+    (off, len.to_u16())
+}
+
+fn sorted_map_u32_entries(m: Map<str, u32>) -> Vec<KeyIdxPair> {
+    let ks = m.keys_view()
+    let vs = m.values_view()
+    let out: Vec<KeyIdxPair> = Vec.with_capacity(ks.len())
+    let i: u64 = 0
+    while i < ks.len() {
+        out.push(KeyIdxPair { key: ks[i].clone(), idx: vs[i] })
+        i += 1
+    }
+    let _ = out.sort_by(|a: KeyIdxPair, b: KeyIdxPair| -> std.Ordering { cmp_str_asc(a.key, b.key) })
+    out
+}
+
+pub fn pack_ilgx(corpus: CorpusStore, eng: ScriptureSearchEngine, mut bin: [u8]) -> i64 {
+    if bin.len() < ILGX_HDR_BYTES { return -2i64 }
+    let n_docs = eng.docs.len()
+
+    // Zero header
+    let hi: u64 = 0
+    while hi < ILGX_HDR_BYTES { bin[hi] = 0u8; hi += 1 }
+
+    // 1. Canonical-ordered corpus pools + sorted `by_ref` index
+    let ref_pool: Vec<u8> = Vec.with_capacity(corpus.ref_pool.len())
+    let bsb_pool: Vec<u8> = Vec.with_capacity(corpus.bsb_pool.len())
+    let kjv_pool: Vec<u8> = Vec.with_capacity(corpus.kjv_pool.len())
+    let c_metas: Vec<CorpusVerseMeta> = Vec.with_capacity(n_docs)
+    let by_ref_pairs: Vec<KeyIdxPair> = Vec.with_capacity(n_docs)
+
+    let di: u64 = 0
+    while di < n_docs {
+        let ci = eng.corpus_idx[di].to_u64()
+        let m = corpus.metas[ci]
+        let rb = corpus.ref_pool.view_of()[m.ref_off.to_u64()..m.ref_off.to_u64() + m.ref_len.to_u64()]
+        let bb = corpus.bsb_pool.view_of()[m.bsb_off.to_u64()..m.bsb_off.to_u64() + m.bsb_len.to_u64()]
+        let kb = corpus.kjv_pool.view_of()[m.kjv_off.to_u64()..m.kjv_off.to_u64() + m.kjv_len.to_u64()]
+        let (ro, rl) = str_pool_push(mut ref_pool, rb)
+        let (bo, bl) = str_pool_push(mut bsb_pool, bb)
+        let (ko, kl) = str_pool_push(mut kjv_pool, kb)
+        c_metas.push(CorpusVerseMeta { ref_off: ro, ref_len: rl, bsb_off: bo, bsb_len: bl, kjv_off: ko, kjv_len: kl })
+        by_ref_pairs.push(KeyIdxPair { key: bytes_to_str_unchecked_ascii(rb), idx: di.to_u32() })
+        di += 1
+    }
+    let _ = by_ref_pairs.sort_by(|a: KeyIdxPair, b: KeyIdxPair| -> std.Ordering { cmp_str_asc(a.key, b.key) })
+
+    // 2. Sort all string/numeric lookup tables and build shared `str_pool`
+    let str_pool: Vec<u8> = Vec.with_capacity(1_500_000u64)
+
+    let uni_sorted = sorted_map_u32_entries(eng.unified_map)
+    let vocab_sorted = sorted_map_u32_entries(eng.vocab_freq)
+    let ltok_sorted = sorted_map_u32_entries(eng.label_tok_map)
+    let chap_sorted = sorted_map_u32_entries(eng.by_chapter_map)
+    let book_sorted = sorted_map_u32_entries(eng.top_by_book_map)
+    let syn_sorted = sorted_map_u32_entries(eng.synonyms.index)
+
+    // Pairs
+    let p_ks = eng.pair_map.keys_view()
+    let p_vs = eng.pair_map.values_view()
+    let pair_sorted: Vec<KeyIdxPair> = Vec.with_capacity(p_ks.len())
+    let pi: u64 = 0
+    while pi < p_ks.len() {
+        pair_sorted.push(KeyIdxPair { key: p_ks[pi].clone(), idx: pi.to_u32() })
+        pi += 1
+    }
+    let _ = pair_sorted.sort_by(|a: KeyIdxPair, b: KeyIdxPair| -> std.Ordering { cmp_str_asc(a.key, b.key) })
+
+    // Raw buckets
+    let rb_ks = eng.raw_bucket_map.keys_view()
+    let rb_vs = eng.raw_bucket_map.values_view()
+    let rb_sorted: Vec<U16IdxPair> = Vec.with_capacity(rb_ks.len())
+    let rbi: u64 = 0
+    while rbi < rb_ks.len() {
+        rb_sorted.push(U16IdxPair { key: rb_ks[rbi], idx: rb_vs[rbi] })
+        rbi += 1
+    }
+    let _ = rb_sorted.sort_by(|a: U16IdxPair, b: U16IdxPair| -> std.Ordering { cmp_u16_asc(a.key, b.key) })
+
+    // Xrefs
+    let xr_ks = eng.xref_map.keys_view()
+    let xr_vs = eng.xref_map.values_view()
+    let xr_sorted: Vec<U16IdxPair> = Vec.with_capacity(xr_ks.len())
+    let xri: u64 = 0
+    while xri < xr_ks.len() {
+        xr_sorted.push(U16IdxPair { key: xr_ks[xri], idx: xri.to_u32() })
+        xri += 1
+    }
+    let _ = xr_sorted.sort_by(|a: U16IdxPair, b: U16IdxPair| -> std.Ordering { cmp_u16_asc(a.key, b.key) })
+
+    // Flatten ragged lists (raw_entries, label_tok_pool, chap_pool, book_pool, syn_terms)
+    let raw_bkt_offs: Vec<u32> = Vec.with_capacity(rb_sorted.len())
+    let raw_bkt_lens: Vec<u16> = Vec.with_capacity(rb_sorted.len())
+    let raw_ent_raw_off: Vec<u32> = Vec.new()
+    let raw_ent_st_off: Vec<u32> = Vec.new()
+    let raw_ent_raw_len: Vec<u16> = Vec.new()
+    let raw_ent_st_len: Vec<u16> = Vec.new()
+    let raw_ent_freq: Vec<u32> = Vec.new()
+    let i0: u64 = 0
+    while i0 < rb_sorted.len() {
+        let b_list = eng.raw_buckets[rb_sorted[i0].idx.to_u64()].view_of()
+        raw_bkt_offs.push(raw_ent_freq.len().to_u32())
+        raw_bkt_lens.push(b_list.len().to_u16())
+        let j: u64 = 0
+        while j < b_list.len() {
+            let (ro, rl) = str_pool_push(mut str_pool, b_list[j].raw)
+            let (so, sl) = str_pool_push(mut str_pool, b_list[j].st)
+            raw_ent_raw_off.push(ro); raw_ent_st_off.push(so)
+            raw_ent_raw_len.push(rl); raw_ent_st_len.push(sl)
+            raw_ent_freq.push(b_list[j].freq)
+            j += 1
+        }
+        i0 += 1
+    }
+
+    let ltok_pool: Vec<u32> = Vec.new()
+    let ltok_offs: Vec<u32> = Vec.with_capacity(ltok_sorted.len())
+    let ltok_lens: Vec<u32> = Vec.with_capacity(ltok_sorted.len())
+    i0 = 0
+    while i0 < ltok_sorted.len() {
+        let lst = eng.label_tok_lists[ltok_sorted[i0].idx.to_u64()].view_of()
+        ltok_offs.push(ltok_pool.len().to_u32())
+        ltok_lens.push(lst.len().to_u32())
+        let j: u64 = 0
+        while j < lst.len() { ltok_pool.push(lst[j]); j += 1 }
+        i0 += 1
+    }
+
+    let chap_pool: Vec<u16> = Vec.new()
+    let chap_offs: Vec<u32> = Vec.with_capacity(chap_sorted.len())
+    let chap_lens: Vec<u32> = Vec.with_capacity(chap_sorted.len())
+    i0 = 0
+    while i0 < chap_sorted.len() {
+        let lst = eng.by_chapter_lists[chap_sorted[i0].idx.to_u64()].view_of()
+        chap_offs.push(chap_pool.len().to_u32())
+        chap_lens.push(lst.len().to_u32())
+        let j: u64 = 0
+        while j < lst.len() { chap_pool.push(lst[j]); j += 1 }
+        i0 += 1
+    }
+
+    let book_pool: Vec<u16> = Vec.new()
+    let book_offs: Vec<u32> = Vec.with_capacity(book_sorted.len())
+    let book_lens: Vec<u32> = Vec.with_capacity(book_sorted.len())
+    i0 = 0
+    while i0 < book_sorted.len() {
+        let lst = eng.top_by_book_lists[book_sorted[i0].idx.to_u64()].view_of()
+        book_offs.push(book_pool.len().to_u32())
+        book_lens.push(lst.len().to_u32())
+        let j: u64 = 0
+        while j < lst.len() { book_pool.push(lst[j]); j += 1 }
+        i0 += 1
+    }
+
+    let syn_grp_offs: Vec<u32> = Vec.with_capacity(eng.synonyms.lists.len())
+    let syn_grp_lens: Vec<u32> = Vec.with_capacity(eng.synonyms.lists.len())
+    let syn_term_offs: Vec<u32> = Vec.new()
+    let syn_term_lens: Vec<u16> = Vec.new()
+    i0 = 0
+    while i0 < eng.synonyms.lists.len() {
+        let lst = eng.synonyms.lists[i0].view_of()
+        syn_grp_offs.push(syn_term_offs.len().to_u32())
+        syn_grp_lens.push(lst.len().to_u32())
+        let j: u64 = 0
+        while j < lst.len() {
+            let (so, sl) = str_pool_push(mut str_pool, lst[j])
+            syn_term_offs.push(so); syn_term_lens.push(sl)
+            j += 1
+        }
+        i0 += 1
+    }
+
+    // 3. Lay out and write sections sequentially (16-byte aligned)
+    let pos: u64 = ILGX_HDR_BYTES
+
+    // [25] corpus_metas
+    let off_cmetas = pos
+    if pos + n_docs * 20u64 > bin.len() { return -2i64 }
+    let k: u64 = 0
+    while k < n_docs {
+        let cm = c_metas[k]
+        let o = pos + k * 20u64
+        std.bytes.store_u32_le_slice(mut bin, o, cm.ref_off)
+        std.bytes.store_u32_le_slice(mut bin, o + 4u64, cm.bsb_off)
+        std.bytes.store_u32_le_slice(mut bin, o + 8u64, cm.kjv_off)
+        std.bytes.store_u16_le_slice(mut bin, o + 12u64, cm.ref_len)
+        std.bytes.store_u16_le_slice(mut bin, o + 14u64, cm.bsb_len)
+        std.bytes.store_u16_le_slice(mut bin, o + 16u64, cm.kjv_len)
+        std.bytes.store_u16_le_slice(mut bin, o + 18u64, 0u16)
+        k += 1
+    }
+    pos = align16(pos + n_docs * 20u64)
+
+    // [26] ref_pool, [27] bsb_pool, [28] kjv_pool
+    let off_ref_pool = pos
+    if !copy_slice_into(mut bin, pos, ref_pool.view_of()) { return -2i64 }
+    pos = align16(pos + ref_pool.len())
+    let off_bsb_pool = pos
+    if !copy_slice_into(mut bin, pos, bsb_pool.view_of()) { return -2i64 }
+    pos = align16(pos + bsb_pool.len())
+    let off_kjv_pool = pos
+    if !copy_slice_into(mut bin, pos, kjv_pool.view_of()) { return -2i64 }
+    pos = align16(pos + kjv_pool.len())
+
+    // [29] by_ref_sorted
+    let off_by_ref = pos
+    if pos + n_docs * 4u64 > bin.len() { return -2i64 }
+    k = 0
+    while k < n_docs {
+        std.bytes.store_u32_le_slice(mut bin, pos + k * 4u64, by_ref_pairs[k].idx)
+        k += 1
+    }
+    pos = align16(pos + n_docs * 4u64)
+
+    // [30] docs (24 B each)
+    let off_docs = pos
+    if pos + n_docs * 24u64 > bin.len() { return -2i64 }
+    k = 0
+    while k < n_docs {
+        let d = eng.docs[k]
+        let o = pos + k * 24u64
+        bin[o] = d.book_idx
+        bin[o + 1u64] = d.pop_byte
+        bin[o + 2u64] = d.prom
+        bin[o + 3u64] = if eng.has_context_guard && k < eng.cg_bad_speaker.len() { eng.cg_bad_speaker[k] } else { 0u8 }
+        std.bytes.store_u16_le_slice(mut bin, o + 4u64, d.chapter)
+        std.bytes.store_u16_le_slice(mut bin, o + 6u64, d.verse)
+        std.bytes.store_u32_le_slice(mut bin, o + 8u64, d.nt_off)
+        std.bytes.store_u32_le_slice(mut bin, o + 12u64, d.nq_off)
+        std.bytes.store_u16_le_slice(mut bin, o + 16u64, d.nt_len)
+        std.bytes.store_u16_le_slice(mut bin, o + 18u64, d.nq_len)
+        std.bytes.store_u32_le_slice(mut bin, o + 20u64, eng.chap_id_of[k].to_u32())
+        k += 1
+    }
+    pos = align16(pos + n_docs * 24u64)
+
+    // [31] doc_prior
+    let off_prior = pos
+    if pos + n_docs * 4u64 > bin.len() { return -2i64 }
+    k = 0
+    while k < n_docs {
+        std.bytes.store_u32_le_slice(mut bin, pos + k * 4u64, std.f32.to_bits(eng.doc_prior[k]))
+        k += 1
+    }
+    pos = align16(pos + n_docs * 4u64)
+
+    // [32] cg_risk
+    let off_cg = pos
+    if eng.has_context_guard && eng.cg_risk.len() >= n_docs {
+        if pos + n_docs * 4u64 > bin.len() { return -2i64 }
+        k = 0
+        while k < n_docs {
+            std.bytes.store_u32_le_slice(mut bin, pos + k * 4u64, std.f32.to_bits(eng.cg_risk[k]))
+            k += 1
+        }
+        pos = align16(pos + n_docs * 4u64)
+    }
+
+    // [33] norm_text_pool, [34] norm_q_pool
+    let off_nt = pos
+    if !copy_slice_into(mut bin, pos, eng.norm_text_pool.view_of()) { return -2i64 }
+    pos = align16(pos + eng.norm_text_pool.len())
+    let off_nq = pos
+    if !copy_slice_into(mut bin, pos, eng.norm_q_pool.view_of()) { return -2i64 }
+    pos = align16(pos + eng.norm_q_pool.len())
+
+    // [35] unified_sorted (32 B each)
+    let off_uni = pos
+    if pos + uni_sorted.len() * 32u64 > bin.len() { return -2i64 }
+    k = 0
+    while k < uni_sorted.len() {
+        let (ko, kl) = str_pool_push(mut str_pool, uni_sorted[k].key)
+        let m = eng.unified_metas[uni_sorted[k].idx.to_u64()]
+        let o = pos + k * 32u64
+        std.bytes.store_u32_le_slice(mut bin, o, ko)
+        std.bytes.store_u16_le_slice(mut bin, o + 4u64, kl)
+        std.bytes.store_u16_le_slice(mut bin, o + 6u64, 0u16)
+        std.bytes.store_u32_le_slice(mut bin, o + 8u64, m.pool_off)
+        std.bytes.store_u32_le_slice(mut bin, o + 12u64, m.pool_len)
+        std.bytes.store_u32_le_slice(mut bin, o + 16u64, m.raw_df)
+        std.bytes.store_u32_le_slice(mut bin, o + 20u64, m.bsb_df)
+        std.bytes.store_u32_le_slice(mut bin, o + 24u64, m.dense_idx.to_u32())
+        std.bytes.store_u32_le_slice(mut bin, o + 28u64, std.f32.to_bits(m.sc_scale))
+        k += 1
+    }
+    pos = align16(pos + uni_sorted.len() * 32u64)
+
+    // [36] postings_pool (8 B each)
+    let off_post = pos
+    let n_post = eng.postings_pool.len()
+    if pos + n_post * 8u64 > bin.len() { return -2i64 }
+    k = 0
+    while k < n_post {
+        let p = eng.postings_pool[k]
+        let o = pos + k * 8u64
+        std.bytes.store_u32_le_slice(mut bin, o, std.f32.to_bits(p.sc))
+        std.bytes.store_u16_le_slice(mut bin, o + 4u64, p.id)
+        bin[o + 6u64] = p.sc2
+        bin[o + 7u64] = p.cr_idx
+        k += 1
+    }
+    pos = align16(pos + n_post * 8u64)
+
+    // [37] dense_packs_pool
+    let off_dense = pos
+    if !copy_slice_into(mut bin, pos, eng.dense_packs_pool.view_of()) { return -2i64 }
+    pos = align16(pos + eng.dense_packs_pool.len())
+
+    // [38] vocab_sorted (12 B each)
+    let off_vocab = pos
+    if pos + vocab_sorted.len() * 12u64 > bin.len() { return -2i64 }
+    k = 0
+    while k < vocab_sorted.len() {
+        let (ko, kl) = str_pool_push(mut str_pool, vocab_sorted[k].key)
+        let o = pos + k * 12u64
+        std.bytes.store_u32_le_slice(mut bin, o, ko)
+        std.bytes.store_u16_le_slice(mut bin, o + 4u64, kl)
+        std.bytes.store_u16_le_slice(mut bin, o + 6u64, 0u16)
+        std.bytes.store_u32_le_slice(mut bin, o + 8u64, vocab_sorted[k].idx)
+        k += 1
+    }
+    pos = align16(pos + vocab_sorted.len() * 12u64)
+
+    // [39] raw_buckets (8 B each)
+    let off_rb = pos
+    if pos + rb_sorted.len() * 8u64 > bin.len() { return -2i64 }
+    k = 0
+    while k < rb_sorted.len() {
+        let o = pos + k * 8u64
+        std.bytes.store_u16_le_slice(mut bin, o, rb_sorted[k].key)
+        std.bytes.store_u16_le_slice(mut bin, o + 2u64, raw_bkt_lens[k])
+        std.bytes.store_u32_le_slice(mut bin, o + 4u64, raw_bkt_offs[k])
+        k += 1
+    }
+    pos = align16(pos + rb_sorted.len() * 8u64)
+
+    // [40] raw_entries (16 B each)
+    let off_re = pos
+    let n_re = raw_ent_freq.len()
+    if pos + n_re * 16u64 > bin.len() { return -2i64 }
+    k = 0
+    while k < n_re {
+        let o = pos + k * 16u64
+        std.bytes.store_u32_le_slice(mut bin, o, raw_ent_raw_off[k])
+        std.bytes.store_u32_le_slice(mut bin, o + 4u64, raw_ent_st_off[k])
+        std.bytes.store_u16_le_slice(mut bin, o + 8u64, raw_ent_raw_len[k])
+        std.bytes.store_u16_le_slice(mut bin, o + 10u64, raw_ent_st_len[k])
+        std.bytes.store_u32_le_slice(mut bin, o + 12u64, raw_ent_freq[k])
+        k += 1
+    }
+    pos = align16(pos + n_re * 16u64)
+
+    // [41] labels (16 B each)
+    let off_lbl = pos
+    let n_lbl = eng.label_list.len()
+    if pos + n_lbl * 16u64 > bin.len() { return -2i64 }
+    k = 0
+    while k < n_lbl {
+        let lb = eng.label_list[k]
+        let o = pos + k * 16u64
+        std.bytes.store_u32_le_slice(mut bin, o, lb.pool_off)
+        std.bytes.store_u32_le_slice(mut bin, o + 4u64, std.f32.to_bits(lb.boost_scale))
+        std.bytes.store_u16_le_slice(mut bin, o + 8u64, lb.token_count)
+        std.bytes.store_u16_le_slice(mut bin, o + 10u64, lb.pool_len)
+        bin[o + 12u64] = if lb.is_entity { 1u8 } else { 0u8 }
+        bin[o + 13u64] = 0u8; bin[o + 14u64] = 0u8; bin[o + 15u64] = 0u8
+        k += 1
+    }
+    pos = align16(pos + n_lbl * 16u64)
+
+    // [42] label_ids_pool (u16), [43] label_ws_pool (f32)
+    let off_lids = pos
+    let n_lids = eng.label_ids_pool.len()
+    if pos + n_lids * 2u64 > bin.len() { return -2i64 }
+    k = 0
+    while k < n_lids {
+        std.bytes.store_u16_le_slice(mut bin, pos + k * 2u64, eng.label_ids_pool[k])
+        k += 1
+    }
+    pos = align16(pos + n_lids * 2u64)
+
+    let off_lws = pos
+    if pos + n_lids * 4u64 > bin.len() { return -2i64 }
+    k = 0
+    while k < n_lids {
+        std.bytes.store_u32_le_slice(mut bin, pos + k * 4u64, std.f32.to_bits(eng.label_ws_pool[k]))
+        k += 1
+    }
+    pos = align16(pos + n_lids * 4u64)
+
+    // [44] label_tok_sorted (16 B each), [45] label_tok_pool (u32)
+    let off_ltok = pos
+    if pos + ltok_sorted.len() * 16u64 > bin.len() { return -2i64 }
+    k = 0
+    while k < ltok_sorted.len() {
+        let (ko, kl) = str_pool_push(mut str_pool, ltok_sorted[k].key)
+        let o = pos + k * 16u64
+        std.bytes.store_u32_le_slice(mut bin, o, ko)
+        std.bytes.store_u16_le_slice(mut bin, o + 4u64, kl)
+        std.bytes.store_u16_le_slice(mut bin, o + 6u64, 0u16)
+        std.bytes.store_u32_le_slice(mut bin, o + 8u64, ltok_offs[k])
+        std.bytes.store_u32_le_slice(mut bin, o + 12u64, ltok_lens[k])
+        k += 1
+    }
+    pos = align16(pos + ltok_sorted.len() * 16u64)
+
+    let off_ltok_p = pos
+    if pos + ltok_pool.len() * 4u64 > bin.len() { return -2i64 }
+    k = 0
+    while k < ltok_pool.len() {
+        std.bytes.store_u32_le_slice(mut bin, pos + k * 4u64, ltok_pool[k])
+        k += 1
+    }
+    pos = align16(pos + ltok_pool.len() * 4u64)
+
+    // [46] pair_sorted (16 B each), [47] pair_pool (u16)
+    let off_pair = pos
+    if pos + pair_sorted.len() * 16u64 > bin.len() { return -2i64 }
+    k = 0
+    while k < pair_sorted.len() {
+        let (ko, kl) = str_pool_push(mut str_pool, pair_sorted[k].key)
+        let ps = p_vs[pair_sorted[k].idx.to_u64()]
+        let o = pos + k * 16u64
+        std.bytes.store_u32_le_slice(mut bin, o, ko)
+        std.bytes.store_u16_le_slice(mut bin, o + 4u64, kl)
+        std.bytes.store_u16_le_slice(mut bin, o + 6u64, 0u16)
+        std.bytes.store_u32_le_slice(mut bin, o + 8u64, ps.off)
+        std.bytes.store_u32_le_slice(mut bin, o + 12u64, ps.len)
+        k += 1
+    }
+    pos = align16(pos + pair_sorted.len() * 16u64)
+
+    let off_pair_p = pos
+    let n_pp = eng.pair_pool.len()
+    if pos + n_pp * 2u64 > bin.len() { return -2i64 }
+    k = 0
+    while k < n_pp {
+        std.bytes.store_u16_le_slice(mut bin, pos + k * 2u64, eng.pair_pool[k])
+        k += 1
+    }
+    pos = align16(pos + n_pp * 2u64)
+
+    // [48] xref_sorted (12 B each), [49] xref_pool (u16)
+    let off_xr = pos
+    if pos + xr_sorted.len() * 12u64 > bin.len() { return -2i64 }
+    k = 0
+    while k < xr_sorted.len() {
+        let xs = xr_vs[xr_sorted[k].idx.to_u64()]
+        let o = pos + k * 12u64
+        std.bytes.store_u16_le_slice(mut bin, o, xr_sorted[k].key)
+        std.bytes.store_u16_le_slice(mut bin, o + 2u64, 0u16)
+        std.bytes.store_u32_le_slice(mut bin, o + 4u64, xs.off)
+        std.bytes.store_u32_le_slice(mut bin, o + 8u64, xs.len)
+        k += 1
+    }
+    pos = align16(pos + xr_sorted.len() * 12u64)
+
+    let off_xr_p = pos
+    let n_xp = eng.xref_pool.len()
+    if pos + n_xp * 2u64 > bin.len() { return -2i64 }
+    k = 0
+    while k < n_xp {
+        std.bytes.store_u16_le_slice(mut bin, pos + k * 2u64, eng.xref_pool[k])
+        k += 1
+    }
+    pos = align16(pos + n_xp * 2u64)
+
+    // [50] chap_sorted (16 B), [51] chap_pool (u16)
+    let off_chap = pos
+    if pos + chap_sorted.len() * 16u64 > bin.len() { return -2i64 }
+    k = 0
+    while k < chap_sorted.len() {
+        let (ko, kl) = str_pool_push(mut str_pool, chap_sorted[k].key)
+        let o = pos + k * 16u64
+        std.bytes.store_u32_le_slice(mut bin, o, ko)
+        std.bytes.store_u16_le_slice(mut bin, o + 4u64, kl)
+        std.bytes.store_u16_le_slice(mut bin, o + 6u64, 0u16)
+        std.bytes.store_u32_le_slice(mut bin, o + 8u64, chap_offs[k])
+        std.bytes.store_u32_le_slice(mut bin, o + 12u64, chap_lens[k])
+        k += 1
+    }
+    pos = align16(pos + chap_sorted.len() * 16u64)
+
+    let off_chap_p = pos
+    if pos + chap_pool.len() * 2u64 > bin.len() { return -2i64 }
+    k = 0
+    while k < chap_pool.len() {
+        std.bytes.store_u16_le_slice(mut bin, pos + k * 2u64, chap_pool[k])
+        k += 1
+    }
+    pos = align16(pos + chap_pool.len() * 2u64)
+
+    // [52] book_sorted (16 B), [53] book_pool (u16)
+    let off_book = pos
+    if pos + book_sorted.len() * 16u64 > bin.len() { return -2i64 }
+    k = 0
+    while k < book_sorted.len() {
+        let (ko, kl) = str_pool_push(mut str_pool, book_sorted[k].key)
+        let o = pos + k * 16u64
+        std.bytes.store_u32_le_slice(mut bin, o, ko)
+        std.bytes.store_u16_le_slice(mut bin, o + 4u64, kl)
+        std.bytes.store_u16_le_slice(mut bin, o + 6u64, 0u16)
+        std.bytes.store_u32_le_slice(mut bin, o + 8u64, book_offs[k])
+        std.bytes.store_u32_le_slice(mut bin, o + 12u64, book_lens[k])
+        k += 1
+    }
+    pos = align16(pos + book_sorted.len() * 16u64)
+
+    let off_book_p = pos
+    if pos + book_pool.len() * 2u64 > bin.len() { return -2i64 }
+    k = 0
+    while k < book_pool.len() {
+        std.bytes.store_u16_le_slice(mut bin, pos + k * 2u64, book_pool[k])
+        k += 1
+    }
+    pos = align16(pos + book_pool.len() * 2u64)
+
+    // [54] syn_keys_sorted (12 B), [55] syn_groups (8 B), [56] syn_terms (8 B)
+    let off_syn_k = pos
+    if pos + syn_sorted.len() * 12u64 > bin.len() { return -2i64 }
+    k = 0
+    while k < syn_sorted.len() {
+        let (ko, kl) = str_pool_push(mut str_pool, syn_sorted[k].key)
+        let o = pos + k * 12u64
+        std.bytes.store_u32_le_slice(mut bin, o, ko)
+        std.bytes.store_u16_le_slice(mut bin, o + 4u64, kl)
+        std.bytes.store_u16_le_slice(mut bin, o + 6u64, 0u16)
+        std.bytes.store_u32_le_slice(mut bin, o + 8u64, syn_sorted[k].idx)
+        k += 1
+    }
+    pos = align16(pos + syn_sorted.len() * 12u64)
+
+    let off_syn_g = pos
+    if pos + syn_grp_offs.len() * 8u64 > bin.len() { return -2i64 }
+    k = 0
+    while k < syn_grp_offs.len() {
+        let o = pos + k * 8u64
+        std.bytes.store_u32_le_slice(mut bin, o, syn_grp_offs[k])
+        std.bytes.store_u32_le_slice(mut bin, o + 4u64, syn_grp_lens[k])
+        k += 1
+    }
+    pos = align16(pos + syn_grp_offs.len() * 8u64)
+
+    let off_syn_t = pos
+    if pos + syn_term_offs.len() * 8u64 > bin.len() { return -2i64 }
+    k = 0
+    while k < syn_term_offs.len() {
+        let o = pos + k * 8u64
+        std.bytes.store_u32_le_slice(mut bin, o, syn_term_offs[k])
+        std.bytes.store_u16_le_slice(mut bin, o + 4u64, syn_term_lens[k])
+        std.bytes.store_u16_le_slice(mut bin, o + 6u64, 0u16)
+        k += 1
+    }
+    pos = align16(pos + syn_term_offs.len() * 8u64)
+
+    // [57] str_pool
+    let off_str_pool = pos
+    if !copy_slice_into(mut bin, pos, str_pool.view_of()) { return -2i64 }
+    pos = align16(pos + str_pool.len())
+
+    // Write header fields
+    let flags: u32 = (if eng.has_prom { 1u32 } else { 0u32 })
+        | (if eng.has_context_guard { 2u32 } else { 0u32 })
+        | (if eng.pack_aligned { 4u32 } else { 0u32 })
+    ilgx_set_u32(mut bin, 0, ILGX_MAGIC)
+    ilgx_set_u32(mut bin, 1, 1u32)
+    ilgx_set_u32(mut bin, 2, pos.to_u32())
+    ilgx_set_u32(mut bin, 3, n_docs.to_u32())
+    ilgx_set_u32(mut bin, 4, flags)
+    ilgx_set_u32(mut bin, 5, uni_sorted.len().to_u32())
+    ilgx_set_u32(mut bin, 6, n_post.to_u32())
+    ilgx_set_u32(mut bin, 7, eng.dense_packs_pool.len().to_u32())
+    ilgx_set_u32(mut bin, 8, n_lbl.to_u32())
+    ilgx_set_u32(mut bin, 9, n_lids.to_u32())
+    ilgx_set_u32(mut bin, 10, ltok_sorted.len().to_u32())
+    ilgx_set_u32(mut bin, 11, vocab_sorted.len().to_u32())
+    ilgx_set_u32(mut bin, 12, rb_sorted.len().to_u32())
+    ilgx_set_u32(mut bin, 13, n_re.to_u32())
+    ilgx_set_u32(mut bin, 14, pair_sorted.len().to_u32())
+    ilgx_set_u32(mut bin, 15, n_pp.to_u32())
+    ilgx_set_u32(mut bin, 16, xr_sorted.len().to_u32())
+    ilgx_set_u32(mut bin, 17, n_xp.to_u32())
+    ilgx_set_u32(mut bin, 18, chap_sorted.len().to_u32())
+    ilgx_set_u32(mut bin, 19, chap_pool.len().to_u32())
+    ilgx_set_u32(mut bin, 20, book_sorted.len().to_u32())
+    ilgx_set_u32(mut bin, 21, book_pool.len().to_u32())
+    ilgx_set_u32(mut bin, 22, syn_sorted.len().to_u32())
+    ilgx_set_u32(mut bin, 23, syn_grp_offs.len().to_u32())
+    ilgx_set_u32(mut bin, 24, syn_term_offs.len().to_u32())
+
+    ilgx_set_u32(mut bin, 25, off_cmetas.to_u32())
+    ilgx_set_u32(mut bin, 26, off_ref_pool.to_u32())
+    ilgx_set_u32(mut bin, 27, off_bsb_pool.to_u32())
+    ilgx_set_u32(mut bin, 28, off_kjv_pool.to_u32())
+    ilgx_set_u32(mut bin, 29, off_by_ref.to_u32())
+    ilgx_set_u32(mut bin, 30, off_docs.to_u32())
+    ilgx_set_u32(mut bin, 31, off_prior.to_u32())
+    ilgx_set_u32(mut bin, 32, off_cg.to_u32())
+    ilgx_set_u32(mut bin, 33, off_nt.to_u32())
+    ilgx_set_u32(mut bin, 34, off_nq.to_u32())
+    ilgx_set_u32(mut bin, 35, off_uni.to_u32())
+    ilgx_set_u32(mut bin, 36, off_post.to_u32())
+    ilgx_set_u32(mut bin, 37, off_dense.to_u32())
+    ilgx_set_u32(mut bin, 38, off_vocab.to_u32())
+    ilgx_set_u32(mut bin, 39, off_rb.to_u32())
+    ilgx_set_u32(mut bin, 40, off_re.to_u32())
+    ilgx_set_u32(mut bin, 41, off_lbl.to_u32())
+    ilgx_set_u32(mut bin, 42, off_lids.to_u32())
+    ilgx_set_u32(mut bin, 43, off_lws.to_u32())
+    ilgx_set_u32(mut bin, 44, off_ltok.to_u32())
+    ilgx_set_u32(mut bin, 45, off_ltok_p.to_u32())
+    ilgx_set_u32(mut bin, 46, off_pair.to_u32())
+    ilgx_set_u32(mut bin, 47, off_pair_p.to_u32())
+    ilgx_set_u32(mut bin, 48, off_xr.to_u32())
+    ilgx_set_u32(mut bin, 49, off_xr_p.to_u32())
+    ilgx_set_u32(mut bin, 50, off_chap.to_u32())
+    ilgx_set_u32(mut bin, 51, off_chap_p.to_u32())
+    ilgx_set_u32(mut bin, 52, off_book.to_u32())
+    ilgx_set_u32(mut bin, 53, off_book_p.to_u32())
+    ilgx_set_u32(mut bin, 54, off_syn_k.to_u32())
+    ilgx_set_u32(mut bin, 55, off_syn_g.to_u32())
+    ilgx_set_u32(mut bin, 56, off_syn_t.to_u32())
+    ilgx_set_u32(mut bin, 57, off_str_pool.to_u32())
+    pos.to_i64()
+}
+
+pub fn compile_search_pack(corpus_raw: [u8], pack_json: [u8], mut bin: [u8]) -> i64 {
+    let corpus = parse_corpus_auto(corpus_raw)
+    let pack_opt: Option<SearchPack> = if pack_json.is_empty() { .None } else { parse_search_pack_json(pack_json) }
+    let eng = build_search_engine(corpus, move pack_opt)
+    pack_ilgx(corpus, eng, mut bin)
+}

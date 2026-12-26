@@ -1,0 +1,141 @@
+/// Standalone native `urim_search` Blood CLI & benchmark runner (downstream consumer of `urim_search`).
+/// Zero `std.Unsafe`, capability-typed effects (`provide { std.sys.Host }`).
+namespace urim_search_cabi
+
+priv fn write_stdout(data: [u8]) -> bool needs { std.sys.Stdio } {
+    try {
+        std.sys.Stdio.write_out(data)?
+        true
+    } catch {
+        std.sys.IoError { .. } => false
+    }
+}
+
+priv fn read_file_bytes(path: str) -> Option<Vec<u8>> needs { std.sys.Fs } {
+    try {
+        .Some(std.sys.Fs.read(path)?)
+    } catch {
+        std.sys.IoError { .. } => .None
+    }
+}
+
+priv fn write_file_bytes(path: str, data: Vec<u8>) -> bool needs { std.sys.Fs } {
+    try {
+        std.sys.Fs.write(path, data)?
+        true
+    } catch {
+        std.sys.IoError { .. } => false
+    }
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        let args = std.os.args()
+        if args.is_empty() {
+            let _ = write_stdout("usage: urim_blood <compile-bundle|compile|query|bench> ...\n")
+            return 0u8
+        }
+        let cmd = args[0]
+
+        if cmd == "compile-bundle" && args.len() >= 3 {
+            let .Some(raw) = read_file_bytes(args[1]) else {
+                std.sys.Stdio.eprintln("failed to read URIM1 bundle")
+                return 1u8
+            }
+            let buf: Vec<u8> = Vec.zeroed_u8(64u64 * 1024u64 * 1024u64)
+            let written = urim_search.compile_urim_bundle(raw.view_of(), mut buf.view_of_mut())
+            if written <= 0i64 {
+                std.sys.Stdio.eprintln("failed to compile URIM1 bundle")
+                return 2u8
+            }
+            let vcount = urim_search.snapshot_verse_count(buf.view_of()[0..written.to_u64()])
+            buf.truncate(written.to_u64())
+            if !write_file_bytes(args[2], buf) {
+                std.sys.Stdio.eprintln("failed to write ILGX snapshot")
+                return 3u8
+            }
+            let msg = "compiled ILGX snapshot: ${written} bytes (${vcount} verses)\n"
+            let _ = write_stdout(msg)
+            return 0u8
+        }
+
+        if cmd == "compile" && args.len() >= 4 {
+            let .Some(corpus) = read_file_bytes(args[1]) else {
+                std.sys.Stdio.eprintln("failed to read corpus")
+                return 1u8
+            }
+            let .Some(pack) = read_file_bytes(args[2]) else {
+                std.sys.Stdio.eprintln("failed to read search pack")
+                return 1u8
+            }
+            let buf: Vec<u8> = Vec.zeroed_u8(64u64 * 1024u64 * 1024u64)
+            let written = urim_search.compile_search_pack(corpus.view_of(), pack.view_of(), mut buf.view_of_mut())
+            if written <= 0i64 {
+                std.sys.Stdio.eprintln("failed to compile search pack")
+                return 2u8
+            }
+            buf.truncate(written.to_u64())
+            if !write_file_bytes(args[3], buf) {
+                std.sys.Stdio.eprintln("failed to write ILGX snapshot")
+                return 3u8
+            }
+            let _ = write_stdout("compiled ILGX snapshot: ${written} bytes\n")
+            return 0u8
+        }
+
+        if cmd == "query" && args.len() >= 3 {
+            let .Some(ilgx) = read_file_bytes(args[1]) else {
+                std.sys.Stdio.eprintln("failed to read ILGX snapshot")
+                return 1u8
+            }
+            let tr = if args.len() >= 4 { args[3] } else { "BSB" }
+            let lim: u64 = if args.len() >= 5 {
+                try { std.num.parse_u64(args[4])? } catch { std.Malformed { .. } | std.Overflow { .. } => 10u64 }
+            } else { 10u64 }
+            let sc = urim_search.search_scratch_new(urim_search.ilgx_n_docs(ilgx.view_of()), urim_search.ilgx_n_labels(ilgx.view_of()))
+            let res = urim_search.search_snapshot(ilgx.view_of(), args[2], tr, lim, false, mut sc)
+            let out: Vec<u8> = Vec.zeroed_u8(262_144u64)
+            let n = urim_search.write_search_response_json(res, mut out.view_of_mut())
+            if n <= 0i64 { return 2u8 }
+            let _ = write_stdout(out.view_of()[0..n.to_u64()])
+            let _ = write_stdout("\n")
+            return 0u8
+        }
+
+        if cmd == "bench" && args.len() >= 2 {
+            let .Some(ilgx) = read_file_bytes(args[1]) else {
+                std.sys.Stdio.eprintln("failed to read ILGX snapshot")
+                return 1u8
+            }
+            let iv = ilgx.view_of()
+            let sc = urim_search.search_scratch_new(urim_search.ilgx_n_docs(iv), urim_search.ilgx_n_labels(iv))
+            let qs: [str; 8] = [
+                "love your enemies",
+                "is it a sin to play the lottery",
+                "should a suffering person curse god and die",
+                "job layoff and unemployment",
+                "in romans nothing can separate us from god",
+                "only begotten son",
+                "shepard leads me beside still waters",
+                "kubernetes terraform container",
+            ]
+            let runs: u64 = 200u64
+            let t0 = std.sys.Clock.now()
+            let r: u64 = 0
+            let sink: u64 = 0
+            while r < runs {
+                let res = urim_search.search_snapshot(iv, qs[r % 8u64], "BSB", 10u64, false, mut sc)
+                sink += res.results.len()
+                r += 1
+            }
+            let t1 = std.sys.Clock.now()
+            let elapsed_ns = if t1 > t0 { t1 - t0 } else { 0u64 }
+            let mean_us = elapsed_ns / (runs * 1000u64)
+            let _ = write_stdout("urim_blood bench (${runs} queries, sink=${sink}): mean=${mean_us} us\n")
+            return 0u8
+        }
+
+        std.sys.Stdio.eprintln("unknown command")
+        1u8
+    }
+}

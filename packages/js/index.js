@@ -252,5 +252,10 @@ export async function createSearchFromPack({ corpus, pack, wasm } = {}) {
       engine.loadPack(await decompressText(bytes));
     }
   }
+  if (corpus) {
+    // Eagerly compile WAND index during async initialization so the caller's first
+    // synchronous `.query()` never pays cold index-build latency on a UI thread.
+    engine.query("love", { limit: 1 });
+  }
   return engine;
 }

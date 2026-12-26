@@ -6,7 +6,8 @@ Zero ML at runtime. Zero external dependencies in core. Sub-millisecond latency 
 > Named for the *Urim* (Exodus 28:30) — a carried, zero-infrastructure instrument of light and discernment.
 
 `urim-search` is the single open-source home for:
-- **Packages:** Rust (`crates/urim-search`), JS/TS WebAssembly (`packages/js`), Python C-FFI (`packages/python`), C ABI (`crates/urim-ffi`), and standalone CLI (`urim`).
+- **Packages:** Rust (`crates/urim-search`), JS/TS WebAssembly (`packages/js`), Python C-FFI (`packages/python`), C ABI (`crates/urim-ffi`), pure Blood (`package.blood` + `blood/cabi`), and standalone CLI + offline stdio MCP (`urim mcp`).
+- **Agent-Ready Discovery:** [`llms.txt`](./llms.txt), [`llms-full.txt`](./llms-full.txt), [`AGENTS.md`](./AGENTS.md), [`skills/urim-search/SKILL.md`](./skills/urim-search/SKILL.md), [`.well-known/agent-skills/index.json`](./.well-known/agent-skills/index.json), and [`server.json`](./server.json) (`urim mcp`).
 - **Prebuilt Open Artifacts:** `data/urim-bundle.urim.{br,gz}` (pre-aligned BSB CC0 + KJV PD + `SearchPackV3`) and `data/search-pack.json.br` (for apps that already ship Bible text).
 - **Full Transparency & Reproducibility:** Glass-box `explain()` traces, deep architecture docs (`docs/`), complete offline distillation pipeline (`pipeline/`), and leak-free public benchmarks (`bench/`).
 
@@ -59,11 +60,21 @@ for hit in urim.search("job layoff and unemployment", limit=5)["results"]:
     print(f"{hit['ref']} ({hit['score']:.2f}): {hit['text']}")
 ```
 
-### Standalone CLI
+### Blood (Zero-Capability Pure Library + 0-Import WASM)
+
+```blood
+// package.blood -> deps: [Dep { name: "urim_search", source: .Path { path: "../urim-search" } }]
+let res = urim_search.search_once(ilgx_snapshot, "is it a sin to play the lottery", 5u64)
+```
+
+Runs with `caps: []`, zero `std.Unsafe`, `352.4 KB` 0-import WASM (`4.2 ms` cold load, `0.213–0.270 ms` p50), and verified `56/56` exact parity with Rust (`./blood/run-compare.sh`, [`blood/BENCHMARK_REPORT.md`](./blood/BENCHMARK_REPORT.md)).
+
+### Standalone CLI & Offline Stdio MCP
 
 ```bash
 urim "is it a sin to play the lottery"
 urim explain "should a suffering person curse god and die"
+urim mcp   # offline JSON-RPC 2.0 MCP server (urim_search, urim_explain, urim_info, urim_books)
 urim info
 urim bench
 ```
@@ -148,7 +159,9 @@ Every comparator below was **un-handicapped** by indexing `"<Book Name> <Ch>:<V>
 | [`crates/urim-search`](./crates/urim-search) | Single-source `#![forbid(unsafe_code)]`, **0-dependency** Rust engine + `explain()` |
 | [`crates/urim-wasm`](./crates/urim-wasm) | Thin `wasm32-unknown-unknown` bridge (`375 KB` raw WASM) |
 | [`crates/urim-ffi`](./crates/urim-ffi) | Thread-safe C99 ABI (`include/urim_search.h`, `staticlib` + `cdylib`) for Python/Swift/Go/C |
-| [`crates/urim-cli`](./crates/urim-cli) | Standalone `urim` CLI (`845 KB`, built-in `.br`/`.gz` bundle loader) |
+| [`crates/urim-cli`](./crates/urim-cli) | Standalone `urim` CLI (`845 KB`, built-in `.br`/`.gz` bundle loader + offline `urim mcp` server) |
+| [`package.blood`](./package.blood) / [`blood/`](./blood/BENCHMARK_REPORT.md) | Pure `caps: []`, zero-`std.Unsafe` Blood library (`urim_search`) + `urim_search_cabi` (`352 KB` 0-import WASM, `56/56` Rust parity) |
+| [`llms.txt`](./llms.txt) / [`skills/`](./skills/urim-search/SKILL.md) | Agent-ready discovery (`llms-full.txt`, `SKILL.md`, `.well-known/agent-skills/index.json`, `AGENTS.md`, `server.json`) |
 | [`packages/js`](./packages/js) | `npm` package `urim-search` (ESM + TS types, zero runtime npm deps) |
 | [`packages/python`](./packages/python) | `PyPI` package `urim-search` (stdlib `ctypes` + `gzip`, zero runtime deps) |
 | [`data/`](./data) | Prebuilt `search-pack.json.br` (`1.45 MB`), `urim-bundle.urim.br` (`3.18 MB`), `urim-bundle.urim.gz` (`4.16 MB`), `checksums.sha256` |

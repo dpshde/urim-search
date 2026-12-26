@@ -1,0 +1,11 @@
+/// `urim_search`: zero-capability, zero-dependency, zero-`std.Unsafe` offline
+/// deterministic Scripture search engine (`v10-Det`, `SearchPackV3`, `URIM1` bundle).
+///
+/// Maintained in lockstep with Rust `urim-search` in `dpshde/urim-search`.
+Package {
+    name: "urim_search"
+    version: "0.1.0"
+    src: "blood/lib"
+    caps: []
+    test_caps: []
+}

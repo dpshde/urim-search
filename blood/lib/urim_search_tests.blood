@@ -1,0 +1,46 @@
+/// Pure zero-capability (`test_caps: []`) Blood unit tests for `urim_search` (`v10-Det`).
+namespace urim_search
+
+test "v10-Det URIM1 bundle compile, evaluative Context Guard, structural book hints & typo safety" {
+    let tsv = "DEU.6.4\tHear, O Israel: The LORD our God, the LORD is One.\nJOB.1.8\tHave you considered My servant Job? He is blameless and upright, innocent of evil.\nJOB.4.7\tConsider now, I plead: Who, being innocent, has ever perished?\nJHN.1.1\tIn the beginning was the Word, and the Word was with God, and the Word was God.\n2CO.3.6\tFor the letter kills, but the Spirit gives life; the letter and the shepherd tend the shepherd flock.\nHEB.7.4\tConsider how great this man was, to whom Abraham the patriarch gave a tenth as patriarch.\n"
+    let pack = r#"{"v":3,"n":6,"pop":"yM3S3MjI","cg":"AADTAAAA","gold":[[3,"deity divinity"]],"topics":[["jesus",[3,140]],["deity of christ",[3,145]]]}"#
+    let header = "{\"format\":\"urim-bundle-v1\",\"version\":\"0.1.0\",\"packVersion\":3,\"verseCount\":6,\"translations\":[\"BSB\"],\"corpusBytes\":${tsv.len()},\"packBytes\":${pack.len()},\"packSha256\":\"test\"}"
+    let bundle = "URIM1\n${header}\n${tsv}\n${pack}"
+    let bundle_b: [u8] = bundle
+
+    let bin: Vec<u8> = Vec.zeroed_u8(512u64 * 1024u64)
+    let blen = compile_urim_bundle(bundle_b, mut bin.view_of_mut())
+    assert blen > 0i64
+    let ilgx = bin.view_of()[0..blen.to_u64()]
+    assert is_valid_snapshot(ilgx)
+    assert snapshot_verse_count(ilgx) == 6u64
+    assert snapshot_has_context_guard(ilgx)
+
+    let sc = search_scratch_new(6u64, ilgx_n_labels(ilgx))
+
+    // 1. Inline parenthetical BCV reference
+    let shema = search_snapshot(ilgx, "Explain the command (Deuteronomy 6:4)", "BSB", 5u64, false, mut sc)
+    assert shema.results[0].canonical_ref == "DEU.6.4"
+
+    // 2. Context Guard suppresses JOB.4.7 on evaluative questions even with 2-word overlap,
+    //    while preserving verbatim quote lookup.
+    let eval_q = search_snapshot(ilgx, "Can an innocent upright servant ever perish?", "BSB", 5u64, false, mut sc)
+    assert eval_q.results[0].canonical_ref == "JOB.1.8"
+    let verbatim = search_snapshot(ilgx, "being innocent has ever perished", "BSB", 5u64, false, mut sc)
+    assert verbatim.results[0].canonical_ref == "JOB.4.7"
+
+    // 3. Structural typo-snap safety: blocks lottery->letter & patriarchy->patriarch, keeps shepard->shepherd
+    let lot = search_snapshot(ilgx, "lottery", "BSB", 5u64, false, mut sc)
+    assert lot.snapped.is_empty()
+    let pat = search_snapshot(ilgx, "patriarchy", "BSB", 5u64, false, mut sc)
+    assert pat.snapped.is_empty()
+    let shep = search_snapshot(ilgx, "shepard", "BSB", 5u64, false, mut sc)
+    assert !shep.snapped.is_empty()
+    assert shep.snapped[0].contains("shepherd")
+
+    // 4. Structural common-English book disambiguation
+    let bh_layoff = extract_book_hint("job layoff and unemployment", true, true, ilgx)
+    assert !bh_layoff.has_books
+    let bh_job38 = extract_book_hint("job 38 where were you", true, true, ilgx)
+    assert bh_job38.has_books && bh_job38.code1 == "JOB"
+}

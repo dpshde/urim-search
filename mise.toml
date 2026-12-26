@@ -25,3 +25,7 @@ run = "bun scripts/verify_all.mjs"
 [tasks.bench]
 description = "Run golden parity, WASM latency, and Holdout-V2 benchmark"
 run = "bun bench/verify_golden.mjs && bun bench/eval_holdout_v2.mjs"
+
+[tasks."blood:compare"]
+description = "Run Blood 0.0.23 check, lint, tests, native/WASM/staticlib builds, 56/56 parity & ABBA shootout"
+run = "./blood/run-compare.sh"

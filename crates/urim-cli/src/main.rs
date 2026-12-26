@@ -1,3 +1,5 @@
+mod mcp;
+
 use std::env;
 use std::fs;
 use std::io::Read;
@@ -15,6 +17,7 @@ fn usage() -> &'static str {
        urim explain <query> [options]   Inspect tokens, hints, snaps, confidence & Context Guard\n\
        urim info [options]              Show loaded bundle, verse count & pack alignment\n\
        urim bench [--runs N] [options]  Measure sub-millisecond cold/hot query latency\n\
+       urim mcp [options]               Run offline JSON-RPC 2.0 stdio MCP server for AI agents\n\
      \n\
      OPTIONS:\n\
        -n, --limit <N>        Maximum hits to return (default: 5, max: 50)\n\
@@ -156,6 +159,7 @@ fn main() {
         Some("explain") => ("explain", positional[1..].join(" ")),
         Some("info") => ("info", String::new()),
         Some("bench") => ("bench", String::new()),
+        Some("mcp") => ("mcp", String::new()),
         Some(_) => ("query", positional.join(" ")),
         None => {
             print!("{}", usage());
@@ -329,6 +333,12 @@ fn main() {
             println!(
                 "urim bench ({runs} queries, cold bundle load {load_ms:.1} ms): mean={mean:.3} ms | p50={p50:.3} ms | p95={p95:.3} ms | p99={p99:.3} ms"
             );
+        }
+        "mcp" => {
+            if let Err(e) = mcp::serve_stdio_mcp(&mut engine) {
+                eprintln!("MCP server error: {e}");
+                process::exit(1);
+            }
         }
         _ => {}
     }

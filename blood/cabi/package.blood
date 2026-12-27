@@ -2,7 +2,7 @@
 /// Depends on the pure zero-capability `urim_search` library package at the repository root.
 Package {
     name: "urim_search_cabi"
-    version: "0.1.2"
+    version: "0.1.3"
     entry: "urim_search_cabi.main"
     caps: [.Fs, .Stdio, .Clock, .Env]
     test_caps: [.Fs, .Stdio, .Clock, .Env]

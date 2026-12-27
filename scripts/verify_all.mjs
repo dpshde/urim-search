@@ -39,7 +39,7 @@ const depsSection = coreToml.split("[dependencies]")[1] || "";
 assert.equal(depsSection.trim(), "", "crates/urim-search must have ZERO external dependencies");
 const coreLib = fs.readFileSync(path.join(ROOT, "crates/urim-search/src/lib.rs"), "utf8");
 assert.ok(coreLib.includes("#![forbid(unsafe_code)]"), "crates/urim-search must enforce #![forbid(unsafe_code)]");
-run("cargo", ["test", "-p", "urim-search", "-p", "urim-ffi"], {
+run("cargo", ["test", "-p", "urim-search", "-p", "urim-ffi", "-p", "urim-cli"], {
   env: { ...process.env, RUSTFLAGS: "-D dead_code -D unused_imports" },
 });
 console.log("  OK: Rust core + FFI tests passed (0 deps, forbid(unsafe_code))");

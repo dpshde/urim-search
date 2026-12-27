@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "urim-search"
-version = "0.1.2"
+version = "0.1.3"
 description = "Offline, portable, zero-ML deterministic Scripture search engine (native Rust C-FFI + pre-aligned BSB/KJV bundle, zero runtime dependencies)."
 readme = "README.md"
 license = "MIT"

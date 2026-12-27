@@ -2,6 +2,11 @@
 
 All notable changes to `urim-search` are documented in this file.
 
+## [0.1.3] - 2026-12-26
+
+- **Zero-Dependency Typographic CLI (`crates/urim-cli`):** Upgraded `urim`, `urim explain`, `urim info`, and `--help` with TTY-aware 16-color ANSI styling (`std::io::IsTerminal`, `NO_COLOR`, `CLICOLOR`, `--plain`, `--color`, `--no-color`), human-readable citations (`1 Timothy 6:10`, `Psalm 23:2`), 74-column soft word-wrapping, quiet peripheral metadata, calibrated low-confidence abstention notices, `-v` / `--scores` opt-in telemetry, and clean unwrapped plain paragraphs when piped.
+- **Clean Light/Dark README Architecture SVGs:** Replaced the dense Mermaid flowchart in `README.md` with dedicated `docs/assets/architecture-{dark,light}.svg` diagrams via `<picture>` theme switching.
+
 ## [0.1.2] - 2026-12-26
 
 - **Tokenless OIDC Trusted Publishing across npm, crates.io, and PyPI:** Enabled automated GitHub Actions OIDC releases (`urim-search` on npm with provenance, `urim-search` on crates.io, and `urim-search` 4-platform wheels on PyPI).

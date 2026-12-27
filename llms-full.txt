@@ -1,4 +1,4 @@
-# Urim Search — Complete Single-Read Documentation (v0.1.2)
+# Urim Search — Complete Single-Read Documentation (v0.1.3)
 
 <!-- source: README.md -->
 
@@ -90,15 +90,13 @@ Most modern semantic search engines ship a `170 MB–1.2 GB` neural encoder, pay
 
 `urim-search` takes the opposite approach: **distill linguistic, topical, sparse-expansion, and speaker-context knowledge once offline into a compact `1.45 MB` pack (`SearchPackV3`), then execute a deterministic, inspectable `#![forbid(unsafe_code)]` Rust retrieval engine in `< 0.5 ms` completely offline.**
 
-```mermaid
-flowchart LR
-    Q["User Query"] --> S1["1. Normalize & Safe Parse\n• Inline Book Ch:V extraction\n• Common-English book guard\n• Suffix-safe typo snapping\n• Evaluative question detector"]
-    S1 --> S2["2. Multi-Channel WAND Recall\n• BM25F BSB + KJV-diff channel\n• Denoised OpenBible topics\n• Offline SPLADE++ terms & pairs\n• Entities, Nave's & OOV bridges"]
-    S2 --> S3["3. Context & Structure\n• Same-chapter ±3 pericope lift\n• Exact BSB/KJV phrase bonus\n• Adaptive prominence prior"]
-    S3 --> S4["4. Full-Canon Context Guard\n• 9,552 quoted verses graded\n• Suppresses flawed speakers &\n  irony traps on eval questions\n• Preserves verbatim quote lookups"]
-    S4 --> S5["5. Echo Xrefs & QPP-NQC\n• Cross-reference propagation\n• Salience near-tie breaker\n• Zero-ML abstention confidence"]
-    S5 --> OUT["Ranked Verses + Confidence\n(0.15 ms native / 0.50 ms WASM)"]
-```
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="./docs/assets/architecture-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="./docs/assets/architecture-light.svg">
+    <img alt="Urim Search architecture: offline distillation produces 1.45 MB SearchPackV3, feeding the 0-ML Rust runtime pipeline (Parse, Recall, Guard) to return ranked verses and explain traces in 0.15 ms native or 0.50 ms WASM." src="./docs/assets/architecture-light.svg" width="840">
+  </picture>
+</p>
 
 ### See Inside Any Query (`urim explain`)
 
@@ -106,18 +104,34 @@ Every binding exposes `explain(query)` so anyone can inspect *why* a verse ranke
 
 ```text
 $ urim explain "should a suffering person curse god and die" --limit 3
-=== Urim Explain (0.47 ms) ===
-  query:       "should a suffering person curse god and die"
-  mode:        evaluative_question=true | bare_book=false | confidence=2.160 (low)
-  tokens:
-    - suffering  stem=suffering  corpus=true  pack=true  syn=[suffer, trial, tribulation, affliction, ...]
-    - curse      stem=curs       corpus=true  pack=true  syn=[-]
-    - god        stem=god        corpus=true  pack=true  syn=[-]
-    - die        stem=die        corpus=true  pack=true  syn=[dead, death, perish, grav]
-  results:
-    1. ROM.5.3    score=22.45  cg=clean  "Not only that, but we also rejoice in our sufferings..."
-    2. EZK.18.20  score=21.93  cg=clean  "The soul who sins is the one who will die..."
-    3. 1PE.3.18   score=21.80  cg=clean  "For Christ also suffered for sins once for all..."
+
+  Explain  "should a suffering person curse god and die"  (0.47 ms)
+  normalized   should a suffering person curse god and die
+  signal       confidence 2.16 (low) · evaluative=true · bare_book=false
+
+  Tokens
+    suffering      stem=suffering    corpus=true pack=true  syn=[suffer, trial, tribulation, affliction, ...]
+    person         stem=person       corpus=true pack=true
+    curse          stem=curs         corpus=true pack=true
+    god            stem=god          corpus=true pack=true
+    die            stem=die          corpus=true pack=true  syn=[dead, death, perish, grav]
+
+  Results
+  1  Romans 5:3  ROM.5.3 · score=22.45 · pop=113 · prior=1.33 · clean
+     bsb=[suffering]  pack=[person, curse, god, die]
+     Not only that, but we also rejoice in our sufferings, because we know
+     that suffering produces perseverance;
+
+  2  Ezekiel 18:20  EZK.18.20 · score=21.93 · pop=90 · prior=1.29 · clean
+     bsb=[die]  pack=[suffering, person, curse, god]
+     The soul who sins is the one who will die. A son will not bear the
+     iniquity of his father, and a father will not bear the iniquity of his
+     son...
+
+  3  1 Peter 3:18  1PE.3.18 · score=21.80 · pop=69 · prior=1.25 · clean
+     bsb=[god]  pack=[suffering, person, curse, die]
+     For Christ also suffered for sins once for all, the righteous for the
+     unrighteous, to bring you to God...
 ```
 
 Notice what *didn't* rank `#1`: **Job 2:9** (*"Curse God and die!"* — spoken by Job's grieving wife and rebuked in 2:10). Because `evaluative_question=true`, Context Guard suppresses the flagged trap verse even though `"curse god and die"` matches verbatim, whereas typing the literal quote `"curse god and die"` without an evaluative question frame still retrieves `JOB.2.9` for study!

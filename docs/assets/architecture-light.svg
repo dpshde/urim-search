@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 252" width="840" height="252" role="img" aria-labelledby="title desc">
+  <title id="title">Urim Search Architecture</title>
+  <desc id="desc">Offline distillation compiles BSB and KJV text, topics, SPLADE++ terms, and quoted-verse metadata into a 1.45 MB SearchPackV3 artifact. At runtime, the zero-dependency Rust engine runs Parse, Recall, and Guard in 0.15 ms native or 0.50 ms WASM to return ranked verses and explain traces.</desc>
+
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#656d76"/>
+    </marker>
+    <marker id="arrow-accent" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#0969da"/>
+    </marker>
+    <style>
+      .sans { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; }
+      .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+      .kicker { font-size: 10px; font-weight: 600; letter-spacing: 0.08em; fill: #656d76; }
+      .metric { font-size: 10.5px; font-weight: 500; fill: #0969da; }
+      .title { font-size: 13.5px; font-weight: 600; fill: #1f2328; }
+      .title-accent { font-size: 13.5px; font-weight: 600; fill: #0969da; }
+      .sub { font-size: 11.5px; font-weight: 400; fill: #57606a; }
+      .sub-mono { font-size: 11px; font-weight: 400; fill: #0550ae; }
+    </style>
+  </defs>
+
+  <!-- Canvas -->
+  <rect x="0.5" y="0.5" width="839" height="251" rx="12" fill="#ffffff" stroke="#d0d7de"/>
+
+  <!-- Row 1: Offline Distillation (flush with Runtime Engine x=162..646) -->
+  <text x="164" y="25" class="sans kicker">OFFLINE ONCE</text>
+
+  <rect x="162" y="34" width="270" height="50" rx="9" fill="#f6f8fa" stroke="#d0d7de"/>
+  <text x="297" y="56" text-anchor="middle" class="sans title">Offline Distillation</text>
+  <text x="297" y="72" text-anchor="middle" class="sans sub">BSB · KJV · Topics · SPLADE++ · Quotes</text>
+
+  <line x1="432" y1="59" x2="463" y2="59" stroke="#656d76" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+  <rect x="468" y="34" width="178" height="50" rx="9" fill="#ddf4ff" stroke="#54aeff" stroke-width="1.25"/>
+  <text x="557" y="56" text-anchor="middle" class="sans title-accent">SearchPackV3</text>
+  <text x="557" y="72" text-anchor="middle" class="mono sub-mono">1.45 MB · brotli</text>
+
+  <!-- Pack feed into Runtime Engine -->
+  <line x1="557" y1="84" x2="557" y2="117" stroke="#0969da" stroke-width="1.5" stroke-dasharray="3.5 3" marker-end="url(#arrow-accent)"/>
+
+  <!-- Row 2: Runtime Engine -->
+  <rect x="24" y="156" width="104" height="58" rx="9" fill="#f6f8fa" stroke="#d0d7de"/>
+  <text x="76" y="181" text-anchor="middle" class="sans title">Query</text>
+  <text x="76" y="199" text-anchor="middle" class="sans sub">plain text</text>
+
+  <line x1="128" y1="185" x2="157" y2="185" stroke="#656d76" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+  <!-- Engine container -->
+  <rect x="162" y="122" width="484" height="106" rx="11" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1.25"/>
+  <text x="178" y="142" class="sans kicker">RUST ENGINE · 0-ML · 0 DEPS</text>
+  <text x="630" y="142" text-anchor="end" class="mono metric">0.15 ms native · 0.50 ms WASM</text>
+
+  <!-- Stage 1: Parse -->
+  <rect x="178" y="156" width="130" height="58" rx="8" fill="#ffffff" stroke="#d0d7de"/>
+  <text x="243" y="181" text-anchor="middle" class="sans title">1. Parse</text>
+  <text x="243" y="199" text-anchor="middle" class="sans sub">refs · typos</text>
+
+  <line x1="308" y1="185" x2="334" y2="185" stroke="#656d76" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+  <!-- Stage 2: Recall -->
+  <rect x="339" y="156" width="130" height="58" rx="8" fill="#ffffff" stroke="#d0d7de"/>
+  <text x="404" y="181" text-anchor="middle" class="sans title">2. Recall</text>
+  <text x="404" y="199" text-anchor="middle" class="sans sub">10-ch WAND</text>
+
+  <line x1="469" y1="185" x2="495" y2="185" stroke="#656d76" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+  <!-- Stage 3: Guard -->
+  <rect x="500" y="156" width="130" height="58" rx="8" fill="#ffffff" stroke="#d0d7de"/>
+  <text x="565" y="181" text-anchor="middle" class="sans title">3. Guard</text>
+  <text x="565" y="199" text-anchor="middle" class="sans sub">context · traps</text>
+
+  <line x1="646" y1="185" x2="673" y2="185" stroke="#0969da" stroke-width="1.5" marker-end="url(#arrow-accent)"/>
+
+  <!-- Output -->
+  <rect x="678" y="156" width="138" height="58" rx="9" fill="#ddf4ff" stroke="#54aeff" stroke-width="1.25"/>
+  <text x="747" y="181" text-anchor="middle" class="sans title-accent">Ranked Verses</text>
+  <text x="747" y="199" text-anchor="middle" class="mono sub-mono">+ explain()</text>
+</svg>

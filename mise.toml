@@ -54,6 +54,7 @@ sources = [
   "crates/urim-search/src/**/*.rs",
   "crates/urim-cli/Cargo.toml",
   "crates/urim-cli/src/**/*.rs",
+  "data/urim-bundle.urim.br",
 ]
 outputs = ["target/release/urim"]
 run = "cargo build --release -p urim-cli"

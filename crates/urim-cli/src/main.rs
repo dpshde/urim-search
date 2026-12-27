@@ -8,6 +8,8 @@ use std::process;
 use std::time::Instant;
 use urim_search::{Engine, SearchOptions, VERSION};
 
+static EMBEDDED_BUNDLE_BR: &[u8] = include_bytes!("../../../data/urim-bundle.urim.br");
+
 fn usage() -> &'static str {
     "urim — offline, portable, deterministic Scripture search engine\n\
      \n\
@@ -23,7 +25,7 @@ fn usage() -> &'static str {
        -n, --limit <N>        Maximum hits to return (default: 5, max: 50)\n\
        -t, --translation <T>  Active translation: BSB (default) or KJV\n\
        --no-book-hint         Disable book/chapter filter extraction\n\
-       --bundle <PATH>        Path to urim-bundle.urim[.br|.gz] (default: auto-discover or $URIM_BUNDLE)\n\
+       --bundle <PATH>        Path to external urim-bundle.urim[.br|.gz] (default: built-in embedded bundle or $URIM_BUNDLE)\n\
        --json                 Emit machine-readable JSON\n\
        -V, --version          Print version\n\
        -h, --help             Print this help\n"
@@ -69,23 +71,29 @@ fn find_default_bundle() -> Option<PathBuf> {
     None
 }
 
-fn load_bundle_utf8(path: &Path) -> Result<String, String> {
-    let raw = fs::read(path).map_err(|e| format!("Failed to read {}: {e}", path.display()))?;
+fn decode_bundle_bytes(raw: &[u8], label: &str) -> Result<String, String> {
     if raw.starts_with(b"URIM1\n") || raw.starts_with(b"URIM1\r\n") {
-        return String::from_utf8(raw).map_err(|e| format!("Invalid UTF-8 bundle: {e}"));
+        return String::from_utf8(raw.to_vec())
+            .map_err(|e| format!("Invalid UTF-8 bundle ({label}): {e}"));
     }
     if raw.len() >= 2 && raw[0] == 0x1f && raw[1] == 0x8b {
-        let mut dec = flate2::read::GzDecoder::new(&raw[..]);
+        let mut dec = flate2::read::GzDecoder::new(raw);
         let mut out = Vec::with_capacity(raw.len() * 4);
         dec.read_to_end(&mut out)
-            .map_err(|e| format!("Failed to gunzip {}: {e}", path.display()))?;
-        return String::from_utf8(out).map_err(|e| format!("Invalid UTF-8 after gunzip: {e}"));
+            .map_err(|e| format!("Failed to gunzip {label}: {e}"))?;
+        return String::from_utf8(out)
+            .map_err(|e| format!("Invalid UTF-8 after gunzip ({label}): {e}"));
     }
-    let mut dec = brotli_decompressor::Decompressor::new(&raw[..], 32 * 1024);
+    let mut dec = brotli_decompressor::Decompressor::new(raw, 32 * 1024);
     let mut out = Vec::with_capacity(raw.len() * 5);
     dec.read_to_end(&mut out)
-        .map_err(|e| format!("Failed to brotli-decompress {}: {e}", path.display()))?;
-    String::from_utf8(out).map_err(|e| format!("Invalid UTF-8 after brotli decode: {e}"))
+        .map_err(|e| format!("Failed to brotli-decompress {label}: {e}"))?;
+    String::from_utf8(out).map_err(|e| format!("Invalid UTF-8 after brotli decode ({label}): {e}"))
+}
+
+fn load_bundle_utf8(path: &Path) -> Result<String, String> {
+    let raw = fs::read(path).map_err(|e| format!("Failed to read {}: {e}", path.display()))?;
+    decode_bundle_bytes(&raw, &path.display().to_string())
 }
 
 fn main() {
@@ -167,18 +175,28 @@ fn main() {
         }
     };
 
-    let Some(bpath) = bundle_path.or_else(find_default_bundle) else {
-        eprintln!("Error: could not locate urim-bundle.urim[.br|.gz]. Pass --bundle <path> or set URIM_BUNDLE.");
-        process::exit(1);
-    };
+    let resolved_path = bundle_path.or_else(find_default_bundle);
+    let bundle_label = resolved_path
+        .as_ref()
+        .map(|p| p.display().to_string())
+        .unwrap_or_else(|| "embedded (urim-bundle.urim.br)".to_string());
 
     let t_load = Instant::now();
-    let bundle_utf8 = match load_bundle_utf8(&bpath) {
-        Ok(s) => s,
-        Err(e) => {
-            eprintln!("Error: {e}");
-            process::exit(1);
-        }
+    let bundle_utf8 = match &resolved_path {
+        Some(bpath) => match load_bundle_utf8(bpath) {
+            Ok(s) => s,
+            Err(e) => {
+                eprintln!("Error: {e}");
+                process::exit(1);
+            }
+        },
+        None => match decode_bundle_bytes(EMBEDDED_BUNDLE_BR, "embedded urim-bundle.urim.br") {
+            Ok(s) => s,
+            Err(e) => {
+                eprintln!("Error: {e}");
+                process::exit(1);
+            }
+        },
     };
     let mut engine = match Engine::from_bundle_str(&bundle_utf8) {
         Ok(e) => e,
@@ -202,7 +220,7 @@ fn main() {
                 println!("{}", info.to_json());
             } else {
                 println!("urim-search v{}", info.version);
-                println!("  bundle:        {}", bpath.display());
+                println!("  bundle:        {bundle_label}");
                 println!("  verses:        {}", info.verse_count);
                 println!("  pack:          v{} (aligned: {}, context_guard: {})", info.pack_version, info.pack_loaded, info.has_context_guard);
                 println!("  vocab/postings: {} terms / {} postings", info.vocab_size, info.posting_count);

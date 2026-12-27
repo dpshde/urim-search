@@ -2,6 +2,12 @@
 
 All notable changes to `urim-search` are documented in this file.
 
+## [0.1.1] - 2026-12-26
+
+- **Single-File Standalone `urim` CLI (`mise use -g github:dpshde/urim-search`):** Embedded `data/urim-bundle.urim.br` directly inside `urim` as a zero-setup built-in fallback (still respecting `--bundle` / `$URIM_BUNDLE` / local files) so `urim` and `urim mcp` work from any directory with zero companion files.
+- **5-Target Native CLI Release Matrix:** Added macOS (`darwin-arm64`, `darwin-x86_64`), Linux (`linux-x86_64`, `linux-arm64`), and Windows (`windows-x86_64`) archives + `urim-search-*.tgz` + idempotent upload in `.github/workflows/release.yml`.
+- **Full `mise` Task DAG & Zero-Dep Benchmarks:** Completed `mise.toml` (`[tools]`, `kache`, `bench:all`, `check:all`, `mcp`, opt-in `.githooks/pre-push`) and switched `bench/eval_baselines.py` to stdlib `gzip`.
+
 ## [0.1.0] - 2026-12-26
 
 Initial standalone open-source release of `urim-search` (shipping the hardened `v10-Det` engine and `SearchPackV3` / `UrimBundleV1` artifacts):

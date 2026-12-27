@@ -1,4 +1,4 @@
-# Urim Search — Complete Single-Read Documentation (v0.1.0)
+# Urim Search — Complete Single-Read Documentation (v0.1.1)
 
 <!-- source: README.md -->
 
@@ -18,6 +18,15 @@ Zero ML at runtime. Zero external dependencies in core. Sub-millisecond latency 
 ---
 
 ## Quick Start (3 Lines, Zero Setup)
+
+### Standalone CLI & Offline MCP (macOS, Linux, Windows via `mise`)
+
+```bash
+mise use -g github:dpshde/urim-search
+urim "is it a sin to play the lottery"
+urim explain "should a suffering person curse god and die"
+urim mcp   # offline stdio MCP server (4 tools, 2 resources)
+```
 
 ### JavaScript / TypeScript (Node, Bun, Deno, Browser, Cloudflare Workers)
 
@@ -71,17 +80,7 @@ for hit in urim.search("job layoff and unemployment", limit=5)["results"]:
 let res = urim_search.search_once(ilgx_snapshot, "is it a sin to play the lottery", 5u64)
 ```
 
-Runs with `caps: []`, zero `std.Unsafe`, `352.4 KB` 0-import WASM (`4.2 ms` cold load, `0.213–0.270 ms` p50), and verified `56/56` exact parity with Rust (`./blood/run-compare.sh`, [`blood/BENCHMARK_REPORT.md`](./blood/BENCHMARK_REPORT.md)).
-
-### Standalone CLI & Offline Stdio MCP
-
-```bash
-urim "is it a sin to play the lottery"
-urim explain "should a suffering person curse god and die"
-urim mcp   # offline JSON-RPC 2.0 MCP server (urim_search, urim_explain, urim_info, urim_books)
-urim info
-urim bench
-```
+Runs with `caps: []`, zero `std.Unsafe`, `352.5 KB` 0-import WASM (`4.4 ms` cold load, `0.214–0.263 ms` p50), and verified `56/56` exact parity with Rust (`./blood/run-compare.sh`, [`blood/BENCHMARK_REPORT.md`](./blood/BENCHMARK_REPORT.md)).
 
 ---
 
@@ -127,20 +126,41 @@ Read the full mathematical & systems walkthrough in [`docs/architecture.md`](./d
 
 ---
 
-## Honest Benchmarks (Un-Handicapped & Zero-Touch `Holdout-V2`)
+## Honest Benchmarks
 
-Every comparator below was **un-handicapped** by indexing `"<Book Name> <Ch>:<V> — <BSB text>"` headers alongside verse text, and evaluated with **zero unjudged Top-5 bias (`unj=0`)** across complete-pool `gemini-decision-2` judging plus pure human/objective ground truth (`Human T1`, `HardTrap@1`). `urim-search` (`v10-Det`) was **strictly frozen before running `Holdout-V2`** (`150` virgin queries in [`bench/holdout-v2.json`](./bench/holdout-v2.json)).
+Tested on **`Holdout-V2`** (`150` unseen queries frozen before evaluation in [`bench/holdout-v2.json`](./bench/holdout-v2.json)). Every baseline received the same `"Book Ch:V — "` reference headers alongside verse text (zero artificial prose-only handicaps) and complete Top-5 judging (`unj=0`).
 
-| Strategy | Footprint / p50 | Holdout-V2 Human T1 | Holdout-V2 D2 NDCG@5 | Holdout-V2 Trap@1 / HardTrap | Blind-280 D2 NDCG@5 / Trap@1 | GQ-154 Human T1 / Trap@1 |
-|---|---|---:|---:|---:|---:|---:|
-| **`urim-search` (`v10-Det`, 0-ML)** | **1.45 MB / 0.15ms CPU (0.50ms WASM)** | **42.0%** | 0.599 | **4.7%** / **26.7%** | 0.792 / **0.8%** | **55.8%** / **1.3%** |
-| `hybrid` (`urim-search` + Harrier-0.6B) | 1,250 MB / ~19ms GPU | 41.3% | **0.645** | 8.0% / 40.0% | **0.808** / 1.6% | 51.9% / 5.8% |
-| `Harrier-0.6B` (ref-prefixed, FP16) | 1,250 MB / 18.6ms GPU | 29.3% | 0.609 | 10.0% / 73.3% | 0.753 / 3.5% | 46.1% / 8.4% |
-| `BGE-Reranker-Base` (cross-encoder) | 2,320 MB / 68.0ms GPU | 27.3% | 0.591 | 11.3% / 80.0% | 0.767 / 3.5% | 37.7% / 5.2% |
-| `Hybrid BM25 + BGE-Small` (ref-prefixed) | 176 MB / ~8ms GPU | 28.0% | 0.515 | 9.3% / 73.3% | 0.669 / 4.3% | 32.5% / 6.5% |
-| `BM25 BSB+KJV` (ref-prefixed, 0-ML) | 2.8 MB / 0.60ms CPU | 28.0% | 0.458 | 16.0% / 66.7% | 0.617 / 5.5% | 31.8% / 7.1% |
-| `SPLADE++` (110M live neural) | 480 MB / 13.4ms GPU | 20.0% | 0.454 | 13.3% / 60.0% | 0.611 / 3.1% | 30.5% / 11.0% |
-| `BGE-Small` (33M dense, ref-prefixed) | 173 MB / 7.5ms GPU | 24.7% | 0.453 | 12.7% / 60.0% | 0.620 / 4.3% | 32.5% / 9.1% |
+- **860× smaller & ~120× faster than a 0.6B GPU model:** `1.45 MB` / `0.15 ms` CPU (`0.33 ms` WASM) vs `1.25 GB` / `18.6 ms` GPU.
+- **Higher exact human accuracy (`42.0%` vs `29.3%`)** on unseen queries.
+- **Lowest proof-text trap rate (`4.7%` overall / `26.7%` on adversarial traps)** vs `10.0%` / `73.3%` for `Harrier-0.6B`.
+
+| Engine | Footprint | Latency (p50) | Holdout-V2 Top-1 | Trap Rate (lower is safer) |
+|---|---:|---:|---:|---:|
+| **`urim-search` (`v10-Det`, 0-ML)** | **1.45 MB** | **0.15 ms CPU** | **42.0%** | **4.7%** |
+| Hybrid (`urim` + Harrier-0.6B) | 1.25 GB | ~19 ms GPU | 41.3% | 8.0% |
+| Harrier-0.6B (dense neural) | 1.25 GB | 18.6 ms GPU | 29.3% | 10.0% |
+| BGE-Reranker (cross-encoder) | 2.32 GB | 68.0 ms GPU | 27.3% | 11.3% |
+| BM25 BSB+KJV (0-ML lexical) | 2.8 MB | 0.60 ms CPU | 28.0% | 16.0% |
+| BGE-Small (33M dense) | 173 MB | 7.5 ms GPU | 24.7% | 12.7% |
+| SPLADE++ (110M sparse) | 480 MB | 13.4 ms GPU | 20.0% | 13.3% |
+
+<details>
+<summary>More suites: Blind-280, GotQuestions-154, Judge NDCG@5 &amp; Adversarial HardTrap@1</summary>
+
+| Engine | Holdout-V2 NDCG@5 | HardTrap@1 (lower is safer) | Blind-280 NDCG@5 | GotQuestions-154 Top-1 |
+|---|---:|---:|---:|---:|
+| **`urim-search` (`v10-Det`)** | 0.599 | **26.7%** | 0.792 (`0.8%` trap) | **55.8%** (`1.3%` trap) |
+| Hybrid (`urim` + Harrier-0.6B) | **0.645** | 40.0% | **0.808** (`1.6%` trap) | 51.9% (`5.8%` trap) |
+| Harrier-0.6B (FP16) | 0.609 | 73.3% | 0.753 (`3.5%` trap) | 46.1% (`8.4%` trap) |
+| BGE-Reranker-Base | 0.591 | 80.0% | 0.767 (`3.5%` trap) | 37.7% (`5.2%` trap) |
+| Hybrid BM25 + BGE-Small | 0.515 | 73.3% | 0.669 (`4.3%` trap) | 32.5% (`6.5%` trap) |
+| BM25 BSB+KJV (0-ML) | 0.458 | 66.7% | 0.617 (`5.5%` trap) | 31.8% (`7.1%` trap) |
+| SPLADE++ (110M) | 0.454 | 60.0% | 0.611 (`3.1%` trap) | 30.5% (`11.0%` trap) |
+| BGE-Small (33M) | 0.453 | 60.0% | 0.620 (`4.3%` trap) | 32.5% (`9.1%` trap) |
+
+Full 12-strategy tables, per-pillar breakdowns, and anti-cheating audit live in [`docs/benchmarks.md`](./docs/benchmarks.md).
+
+</details>
 
 ### Where `urim-search` Dominates vs. Honest Neural Boundaries (`Holdout-V2` Pillars)
 
@@ -163,7 +183,7 @@ Every comparator below was **un-handicapped** by indexing `"<Book Name> <Ch>:<V>
 | [`crates/urim-search`](./crates/urim-search) | Single-source `#![forbid(unsafe_code)]`, **0-dependency** Rust engine + `explain()` |
 | [`crates/urim-wasm`](./crates/urim-wasm) | Thin `wasm32-unknown-unknown` bridge (`375 KB` raw WASM) |
 | [`crates/urim-ffi`](./crates/urim-ffi) | Thread-safe C99 ABI (`include/urim_search.h`, `staticlib` + `cdylib`) for Python/Swift/Go/C |
-| [`crates/urim-cli`](./crates/urim-cli) | Standalone `urim` CLI (`845 KB`, built-in `.br`/`.gz` bundle loader + offline `urim mcp` server) |
+| [`crates/urim-cli`](./crates/urim-cli) | Single-file `urim` CLI (`4.0 MB` with embedded BSB+KJV+pack fallback + offline `urim mcp` server) |
 | [`package.blood`](./package.blood) / [`blood/`](./blood/BENCHMARK_REPORT.md) | Pure `caps: []`, zero-`std.Unsafe` Blood library (`urim_search`) + `urim_search_cabi` (`352 KB` 0-import WASM, `56/56` Rust parity) |
 | [`llms.txt`](./llms.txt) / [`skills/`](./skills/urim-search/SKILL.md) | Agent-ready discovery (`llms-full.txt`, `SKILL.md`, `.well-known/agent-skills/index.json`, `AGENTS.md`, `server.json`) |
 | [`packages/js`](./packages/js) | `npm` package `urim-search` (ESM + TS types, zero runtime npm deps) |
@@ -182,9 +202,9 @@ Every comparator below was **un-handicapped** by indexing `"<Book Name> <Ch>:<V>
 ## Recreate & Verify Everything Locally
 
 ```bash
-mise run sync   # build WASM, C-FFI, CLI & sync all package mirrors
-mise run check  # verify Rust (0 deps, forbid unsafe), WASM, Python FFI, CLI, 56 golden vectors & drift
-mise run bench  # run golden latency + Holdout-V2 evaluation
+mise run sync       # build WASM, C-FFI, CLI & sync all package mirrors
+mise run check:all  # verify Rust/WASM/FFI/Python/CLI/MCP, pack integrity & run all 5 benchmarks (incl. Blood shootout)
+mise run bench:all  # run golden parity, Holdout-V2, native CLI, BM25 baseline & Blood 0.0.23 shootout
 ```
 
 ## License & Provenance

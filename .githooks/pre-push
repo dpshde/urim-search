@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+if [[ "${SKIP_PREPUSH:-0}" == "1" ]]; then
+  echo "[pre-push] SKIP_PREPUSH=1 set; skipping urim-search verification."
+  exit 0
+fi
+
+echo "[pre-push] Running urim-search verification (mise run check && mise run pack:verify)..."
+mise run check ::: pack:verify

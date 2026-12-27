@@ -1,31 +1,135 @@
+# urim-search single-entry task DAG. Run from this directory: `mise run <task>`
+# Tasks form a deduplicated dependency DAG via `depends` + incremental `sources`/`outputs`.
+# Rust builds route through `kache` (content-addressed compile cache) scoped to build tasks.
+min_version = "2026.8.0"
+
+[tools]
+bun = "1.4"
+node = "22"
+python = "3.12"
+
+# --- Git hooks (strictly opt-in; never auto-installed) ---
+
+[tasks."hooks:install"]
+description = "Enable tracked .githooks/ (pre-push) via git core.hooksPath"
+run = "git config core.hooksPath .githooks"
+
+# --- Core Rust builds (incremental + kache) ---
+
 [tasks.wasm]
 description = "Build release WebAssembly binary (urim_wasm.wasm)"
+tools = { "github:kunobi-ninja/kache" = "1.0.0" }
+env = { RUSTC_WRAPPER = "kache" }
+sources = [
+  "Cargo.toml",
+  "crates/urim-search/Cargo.toml",
+  "crates/urim-search/src/**/*.rs",
+  "crates/urim-wasm/Cargo.toml",
+  "crates/urim-wasm/src/**/*.rs",
+]
+outputs = ["target/wasm32-unknown-unknown/release/urim_wasm.wasm"]
 run = "cargo build --release --target wasm32-unknown-unknown -p urim-wasm"
 
 [tasks.ffi]
 description = "Build native C-FFI staticlib & cdylib (liburim_ffi)"
+tools = { "github:kunobi-ninja/kache" = "1.0.0" }
+env = { RUSTC_WRAPPER = "kache" }
+sources = [
+  "Cargo.toml",
+  "crates/urim-search/Cargo.toml",
+  "crates/urim-search/src/**/*.rs",
+  "crates/urim-ffi/Cargo.toml",
+  "crates/urim-ffi/src/**/*.rs",
+]
+outputs = ["target/release/liburim_ffi.a"]
 run = "cargo build --release -p urim-ffi"
 
 [tasks.cli]
-description = "Build standalone urim CLI binary"
+description = "Build standalone urim CLI & offline stdio MCP binary"
+tools = { "github:kunobi-ninja/kache" = "1.0.0" }
+env = { RUSTC_WRAPPER = "kache" }
+sources = [
+  "Cargo.toml",
+  "crates/urim-search/Cargo.toml",
+  "crates/urim-search/src/**/*.rs",
+  "crates/urim-cli/Cargo.toml",
+  "crates/urim-cli/src/**/*.rs",
+]
+outputs = ["target/release/urim"]
 run = "cargo build --release -p urim-cli"
 
 [tasks.test]
 description = "Run strict Rust core & FFI unit + doc tests"
-run = "RUSTFLAGS='-D dead_code -D unused_imports' cargo test -p urim-search -p urim-ffi"
+tools = { "github:kunobi-ninja/kache" = "1.0.0" }
+env = { RUSTC_WRAPPER = "kache", RUSTFLAGS = "-D dead_code -D unused_imports" }
+run = "cargo test -p urim-search -p urim-ffi"
+
+# --- Sync, Pipeline & Data Integrity ---
 
 [tasks.sync]
-description = "Build WASM/FFI/CLI and sync zero-drift package mirrors & checksums"
+description = "Build WASM/FFI/CLI and sync zero-drift package mirrors, agent manifests & checksums"
+depends = ["wasm", "ffi", "cli"]
 run = "bun scripts/sync.mjs"
 
+[tasks."pack:verify"]
+description = "Verify SearchPackV3 schema, Context Guard, checksums, and URIM1 bundle integrity"
+run = "bun pipeline/verify_pack.mjs"
+
+[tasks."bundle:build"]
+description = "Rebuild pre-aligned URIM1 bundle (BSB CC0 + KJV PD + SearchPackV3)"
+run = "bun pipeline/build_bundle.mjs"
+
+# --- Verification ---
+
 [tasks.check]
-description = "Run full verification: Rust, WASM, FFI, CLI, JS/TS, Python, 56 golden vectors, zero-drift & hygiene"
+description = "Run full verification: Rust, WASM, FFI, CLI/MCP, JS/TS, Python, 56 golden vectors, agent manifests & hygiene"
+depends = ["sync"]
 run = "bun scripts/verify_all.mjs"
 
+[tasks."check:all"]
+description = "Run complete pre-ship gate: check, pack:verify, and full benchmark suite (including Blood 0.0.23 shootout)"
+depends = ["check", "pack:verify", "bench:all"]
+run = "echo All urim-search checks and benchmarks passed."
+
+# --- Benchmarks ---
+
+[tasks."bench:golden"]
+description = "Run 56 golden parity vectors and WASM query latency benchmark"
+depends = ["sync"]
+run = "bun bench/verify_golden.mjs"
+
+[tasks."bench:holdout"]
+description = "Evaluate urim-search WASM on the sealed 150-query Holdout-V2 benchmark"
+depends = ["sync"]
+run = "bun bench/eval_holdout_v2.mjs"
+
+[tasks."bench:cli"]
+description = "Run native Rust CLI 200-query latency & cold-load benchmark"
+depends = ["cli"]
+run = "./target/release/urim bench"
+
+[tasks."bench:baselines"]
+description = "Run zero-dependency un-handicapped BM25 baseline comparator on Holdout-V2"
+run = "python3 bench/eval_baselines.py --models bm25"
+
 [tasks.bench]
-description = "Run golden parity, WASM latency, and Holdout-V2 benchmark"
-run = "bun bench/verify_golden.mjs && bun bench/eval_holdout_v2.mjs"
+description = "Run golden parity, WASM latency, and Holdout-V2 benchmarks"
+depends = ["bench:golden", "bench:holdout"]
+run = "echo Core benchmarks complete."
 
 [tasks."blood:compare"]
 description = "Run Blood 0.0.23 check, lint, tests, native/WASM/staticlib builds, 56/56 parity & ABBA shootout"
+depends = ["sync"]
 run = "./blood/run-compare.sh"
+
+[tasks."bench:all"]
+description = "Run all benchmarks: golden parity, Holdout-V2, native CLI, BM25 baseline, and Blood 0.0.23 ABBA shootout"
+depends = ["bench:golden", "bench:holdout", "bench:cli", "bench:baselines", "blood:compare"]
+run = "echo Full benchmark suite complete."
+
+# --- Agent / MCP ---
+
+[tasks.mcp]
+description = "Start the offline urim-search stdio MCP server (4 tools, 2 resources)"
+depends = ["cli"]
+run = "./target/release/urim mcp"

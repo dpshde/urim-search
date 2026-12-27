@@ -8,14 +8,13 @@ headers alongside verse prose (matching the reference context available to human
 and eliminating artificial prose-only handicaps).
 
 Example usage:
-  uv run --with numpy --with scipy --with torch --with transformers \\
-    python3 bench/eval_baselines.py --models bm25,bge
+  python3 bench/eval_baselines.py --models bm25
 """
 
 from __future__ import annotations
 
 import argparse
-import brotli
+import gzip
 import json
 import math
 import re
@@ -50,7 +49,12 @@ def ref_header(ref: str) -> str:
 
 
 def load_corpus_from_bundle() -> list[tuple[str, str, str]]:
-    raw = brotli.decompress((ROOT / "data/urim-bundle.urim.br").read_bytes()).decode("utf-8")
+    gz_path = ROOT / "data/urim-bundle.urim.gz"
+    if gz_path.exists():
+        raw = gzip.decompress(gz_path.read_bytes()).decode("utf-8")
+    else:
+        import brotli  # type: ignore[import-not-found]
+        raw = brotli.decompress((ROOT / "data/urim-bundle.urim.br").read_bytes()).decode("utf-8")
     nl1 = raw.index("\n")
     nl2 = raw.index("\n", nl1 + 1)
     header = json.loads(raw[nl1 + 1 : nl2])

@@ -39,11 +39,24 @@ const depsSection = coreToml.split("[dependencies]")[1] || "";
 assert.equal(depsSection.trim(), "", "crates/urim-search must have ZERO external dependencies");
 const coreLib = fs.readFileSync(path.join(ROOT, "crates/urim-search/src/lib.rs"), "utf8");
 assert.ok(coreLib.includes("#![forbid(unsafe_code)]"), "crates/urim-search must enforce #![forbid(unsafe_code)]");
+const bloodPkg = fs.readFileSync(path.join(ROOT, "package.blood"), "utf8");
+assert.match(bloodPkg, /caps:\s*\[\]/, "package.blood must enforce caps: []");
+assert.match(bloodPkg, /test_caps:\s*\[\]/, "package.blood must enforce test_caps: []");
+assert.ok(!/\bdeps:\s*\[/.test(bloodPkg), "package.blood root library must have zero external deps");
+const bloodLibDir = path.join(ROOT, "blood/lib");
+for (const fname of fs.readdirSync(bloodLibDir).filter((f) => f.endsWith(".blood"))) {
+  const codeOnly = fs
+    .readFileSync(path.join(bloodLibDir, fname), "utf8")
+    .split(/\r?\n/)
+    .map((l) => l.replace(/\/\/.*$/, ""))
+    .join("\n");
+  assert.ok(!/\bUnsafe\b/.test(codeOnly), `blood/lib/${fname} must not use std.Unsafe`);
+}
 run("cargo", ["clippy", "--workspace", "--all-targets", "--", "-D", "warnings"]);
 run("cargo", ["test", "--workspace"], {
   env: { ...process.env, RUSTFLAGS: "-D dead_code -D unused_imports" },
 });
-console.log("  OK: Rust workspace clippy (-D warnings) + tests passed (0 deps, forbid(unsafe_code))");
+console.log("  OK: Rust (0 deps, forbid(unsafe_code)) + Blood static purity (caps: [], 0 Unsafe) + clippy & tests passed");
 
 console.log("[2/8] Zero-drift mirror, canonical data & manifest version verification...");
 const cargoVer = fs.readFileSync(path.join(ROOT, "Cargo.toml"), "utf8").match(/version\s*=\s*"([^"]+)"/)[1];

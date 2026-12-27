@@ -46,3 +46,56 @@ jobs:
 
       - name: Dry-run crates.io package verification
         run: cargo package -p urim-search --allow-dirty --locked
+
+  verify-blood:
+    name: Verify Blood 0.0.23 (check, lint, test, 0-import WASM & 56/56 parity)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      BLOOD_VERSION: "0.0.23"
+      BLOOD_LINUX_SHA256: "22bc7b4896607dfc0d69dab91db54416b94367b81646e77d12054f682866ec9a"
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+
+      - name: Cache Blood toolchain
+        id: blood-toolchain-cache
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.blood
+          key: blood-toolchain-linux-x86_64-${{ env.BLOOD_VERSION }}-${{ env.BLOOD_LINUX_SHA256 }}
+
+      - name: Install Blood toolchain (SHA-256 verified)
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "${{ steps.blood-toolchain-cache.outputs.cache-hit }}" != "true" ]]; then
+            ARCHIVE="blood-${BLOOD_VERSION}-linux-x86_64.tar.gz"
+            curl -fsSL "https://github.com/anomalyco/blood/releases/download/v${BLOOD_VERSION}/${ARCHIVE}" -o "/tmp/${ARCHIVE}"
+            echo "${BLOOD_LINUX_SHA256}  /tmp/${ARCHIVE}" | sha256sum -c -
+            mkdir -p "$HOME/.blood"
+            tar -xzf "/tmp/${ARCHIVE}" -C "$HOME/.blood"
+            rm -f "/tmp/${ARCHIVE}"
+          fi
+          BLOOD_EXE="$(find "$HOME/.blood" -type f -name blood -perm -111 | head -n 1)"
+          if [[ -z "$BLOOD_EXE" ]]; then
+            echo "Could not locate extracted blood binary in $HOME/.blood" >&2
+            exit 1
+          fi
+          echo "BLOOD_BIN=${BLOOD_EXE}" >> "$GITHUB_ENV"
+          "$BLOOD_EXE" --version
+
+      - name: Cache Blood workspace store
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: .blood
+          key: blood-store-${{ env.BLOOD_VERSION }}-${{ hashFiles('package.blood', 'workspace.blood', 'blood/**/*.blood') }}
+          restore-keys: |
+            blood-store-${{ env.BLOOD_VERSION }}-
+
+      - name: Run Blood fast CI parity gate
+        run: ./blood/run-compare.sh --ci

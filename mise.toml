@@ -139,8 +139,12 @@ description = "Run golden parity, WASM latency, and Holdout-V2 benchmarks"
 depends = ["bench:golden", "bench:holdout"]
 run = "echo Core benchmarks complete."
 
+[tasks."blood:ci"]
+description = "Optional: fast Blood CI parity gate (check, lint, test, 0-import WASM, 56/56 golden parity; requires Blood compiler)"
+run = "./blood/run-compare.sh --ci"
+
 [tasks."blood:compare"]
-description = "Optional: run Blood 0.0.23 check, lint, tests, native/WASM/staticlib builds, 56/56 parity & ABBA shootout (requires Blood compiler)"
+description = "Optional: full Blood check, lint, tests, native/WASM/staticlib builds, 56/56 parity & ABBA shootout (requires Blood compiler)"
 depends = ["sync"]
 run = "./blood/run-compare.sh"
 

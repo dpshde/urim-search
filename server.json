@@ -6,11 +6,11 @@
     "url": "https://github.com/dpshde/urim-search",
     "source": "github"
   },
-  "version": "0.1.1",
+  "version": "0.1.2",
   "packages": [
     {
       "registryType": "oci",
-      "identifier": "ghcr.io/dpshde/urim-search:0.1.1",
+      "identifier": "ghcr.io/dpshde/urim-search:0.1.2",
       "transport": {
         "type": "stdio"
       }

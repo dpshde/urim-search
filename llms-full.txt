@@ -1,4 +1,4 @@
-# Urim Search — Complete Single-Read Documentation (v0.1.1)
+# Urim Search — Complete Single-Read Documentation (v0.1.2)
 
 <!-- source: README.md -->
 

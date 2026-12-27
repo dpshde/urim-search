@@ -6,7 +6,7 @@ namespace urim_search
 
 /// Library version (lockstep with `Cargo.toml`, `packages/js`, `packages/python`, `package.blood`).
 pub fn version() -> str {
-    "0.1.1"
+    "0.1.2"
 }
 
 /// Validates and returns whether a compiled `ILGX` binary snapshot is well-formed.

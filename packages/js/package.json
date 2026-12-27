@@ -1,6 +1,6 @@
 {
   "name": "urim-search",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Offline, portable, zero-ML deterministic Scripture search engine (WASM + pre-aligned BSB/KJV bundle, < 0.5ms p50, full-canon Context Guard).",
   "license": "MIT",
   "type": "module",

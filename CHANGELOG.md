@@ -2,6 +2,11 @@
 
 All notable changes to `urim-search` are documented in this file.
 
+## [0.1.2] - 2026-12-26
+
+- **Tokenless OIDC Trusted Publishing across npm, crates.io, and PyPI:** Enabled automated GitHub Actions OIDC releases (`urim-search` on npm with provenance, `urim-search` on crates.io, and `urim-search` 4-platform wheels on PyPI).
+- **4-Platform PEP 427 Python Wheels (`scripts/build_python_wheel.py`):** Pure-stdlib wheel builder shipping `urim-ffi` native libraries + pre-aligned `urim-bundle.urim.gz` for `linux-x86_64`, `linux-aarch64` (truthful `readelf -V` `manylinux_*` tags), `macos-arm64` (`@rpath/liburim_ffi.dylib` with host-path leak guards), and `windows-x64`, each smoke-tested in an isolated venv before upload.
+
 ## [0.1.1] - 2026-12-26
 
 - **Single-File Standalone `urim` CLI (`mise use -g github:dpshde/urim-search`):** Embedded `data/urim-bundle.urim.br` directly inside `urim` as a zero-setup built-in fallback (still respecting `--bundle` / `$URIM_BUNDLE` / local files) so `urim` and `urim mcp` work from any directory with zero companion files.

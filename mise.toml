@@ -80,6 +80,11 @@ run = "bun pipeline/verify_pack.mjs"
 description = "Rebuild pre-aligned URIM1 bundle (BSB CC0 + KJV PD + SearchPackV3)"
 run = "bun pipeline/build_bundle.mjs"
 
+[tasks.wheel]
+description = "Build native PEP 427 Python wheel (urim_search-*.whl) with zero external deps"
+depends = ["ffi"]
+run = "python3 scripts/build_python_wheel.py"
+
 # --- Verification ---
 
 [tasks.check]

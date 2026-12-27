@@ -154,9 +154,86 @@ jobs:
           path: dist-cli/${{ matrix.asset }}
           retention-days: 1
 
+  build-python-wheel:
+    name: Build & verify Python wheel (${{ matrix.label }})
+    needs: verify-and-build
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: linux-x86_64
+            os: ubuntu-22.04
+          - label: linux-aarch64
+            os: ubuntu-24.04-arm
+          - label: macos-arm64
+            os: macos-15
+          - label: windows-x64
+            os: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+
+      - name: Setup Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.12"
+
+      - name: Build urim-ffi cdylib & universal platform wheel
+        shell: bash
+        run: |
+          SYSROOT="$(rustc --print sysroot)"
+          HOST_HOME="${USERPROFILE:-$HOME}"
+          WORK_DIR="$PWD"
+          if command -v cygpath >/dev/null 2>&1; then
+            HOST_HOME="$(cygpath -w "$HOST_HOME")"
+            WORK_DIR="$(cygpath -w "$WORK_DIR")"
+          fi
+          EXTRA_FLAGS=""
+          if [ "$(uname -s)" = "Darwin" ]; then
+            EXTRA_FLAGS="-C link-arg=-Wl,-install_name,@rpath/liburim_ffi.dylib"
+          fi
+          RUSTFLAGS="--remap-path-prefix=${SYSROOT}=/rustc --remap-path-prefix=${HOST_HOME}=/home/build --remap-path-prefix=${WORK_DIR}=/urim ${EXTRA_FLAGS}" \
+            cargo build --release -p urim-ffi
+          python scripts/build_python_wheel.py --out-dir dist-wheels
+          ls -lh dist-wheels/*.whl
+
+      - name: Smoke-test installed wheel in isolated venv
+        shell: bash
+        run: |
+          TMPVENV="$(mktemp -d)"
+          python -m venv "$TMPVENV"
+          if [ -x "$TMPVENV/bin/python" ]; then
+            PY="$TMPVENV/bin/python"
+          else
+            PY="$TMPVENV/Scripts/python.exe"
+          fi
+          "$PY" -m pip install --no-deps dist-wheels/*.whl
+          (cd "$TMPVENV" && "$PY" -c '
+          from urim_search import create_search
+          u = create_search()
+          info = u.info()
+          assert info["verseCount"] == 31086 and info["packLoaded"] and info["hasContextGuard"], info
+          r = u.search("is it a sin to play the lottery", limit=3)
+          assert r["results"][0]["ref"] == "1TI.6.10", r
+          print("Wheel smoke-test PASS:", info["version"], r["results"][0]["ref"])
+          ')
+          rm -rf "$TMPVENV"
+
+      - name: Upload Python wheel artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: wheel-${{ matrix.label }}
+          path: dist-wheels/*.whl
+          retention-days: 1
+
   publish-release:
-    name: Publish GitHub Release (CLI binaries + data + npm tarball)
-    needs: [verify-and-build, build-cli]
+    name: Publish GitHub Release (CLI binaries + Python wheels + data + npm tarball)
+    needs: [verify-and-build, build-cli, build-python-wheel]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:
@@ -175,9 +252,16 @@ jobs:
           merge-multiple: true
           path: dist
 
-      - name: Generate CLI SHA-256 checksums
+      - name: Download all Python wheels
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: wheel-*
+          merge-multiple: true
+          path: dist
+
+      - name: Generate CLI & wheel SHA-256 checksums
         run: |
-          (cd dist && sha256sum urim-*.tar.gz urim-*.zip > cli-checksums.sha256)
+          (cd dist && sha256sum urim-*.tar.gz urim-*.zip urim_search-*.whl > cli-checksums.sha256)
           ls -lh dist/
 
       - name: Create or update GitHub Release
@@ -196,9 +280,10 @@ jobs:
 
   publish-npm:
     name: Publish npm (urim-search) via OIDC Trusted Publishing
-    needs: verify-and-build
+    needs: publish-release
     if: startsWith(github.ref, 'refs/tags/v') && vars.PUBLISH_NPM == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       id-token: write
       contents: read
@@ -213,17 +298,32 @@ jobs:
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: "22"
-          registry-url: "https://registry.npmjs.org"
 
-      - name: Publish to npm with provenance
-        working-directory: packages/js
-        run: npm publish --provenance --access public
+      - name: Upgrade npm for Trusted Publishing (OIDC)
+        run: npm install -g npm@latest
+
+      - name: Publish urim-search to npm (idempotent)
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          if [ -n "${NODE_AUTH_TOKEN:-}" ]; then
+            printf '//registry.npmjs.org/:_authToken=%s\n' "${NODE_AUTH_TOKEN}" > "$HOME/.npmrc"
+          else
+            unset NODE_AUTH_TOKEN
+          fi
+          VER="$(node -p "JSON.parse(require('fs').readFileSync('packages/js/package.json','utf8')).version")"
+          if npm view "urim-search@${VER}" version >/dev/null 2>&1; then
+            echo "urim-search@${VER} already published on npm; skipping."
+          else
+            (cd packages/js && npm publish --provenance --access public)
+          fi
 
   publish-crates:
     name: Publish crates.io (urim-search) via OIDC Trusted Publishing
-    needs: verify-and-build
+    needs: publish-release
     if: startsWith(github.ref, 'refs/tags/v') && vars.PUBLISH_CRATES == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       id-token: write
       contents: read
@@ -237,41 +337,42 @@ jobs:
       - name: Mint short-lived crates.io OIDC token
         id: crates-auth
         uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1
+        continue-on-error: true
 
-      - name: Publish urim-search crate
+      - name: Publish urim-search crate (idempotent)
         env:
-          CARGO_REGISTRY_TOKEN: ${{ steps.crates-auth.outputs.token }}
-        run: cargo publish -p urim-search --locked
+          CARGO_REGISTRY_TOKEN: ${{ steps.crates-auth.outputs.token || secrets.CARGO_REGISTRY_TOKEN }}
+        run: |
+          if [ -z "${CARGO_REGISTRY_TOKEN:-}" ]; then
+            echo "ERROR: Neither crates.io OIDC Trusted Publishing nor CARGO_REGISTRY_TOKEN produced a token." >&2
+            exit 1
+          fi
+          VER="${GITHUB_REF_NAME#v}"
+          if curl -sSf -A "urim-search-release/${VER}" "https://crates.io/api/v1/crates/urim-search/${VER}" >/dev/null 2>&1; then
+            echo "urim-search@${VER} already published on crates.io; skipping."
+          else
+            cargo publish -p urim-search --locked
+          fi
 
   publish-pypi:
-    name: Build & Publish PyPI (urim-search) via OIDC Trusted Publishing
-    needs: verify-and-build
+    name: Publish PyPI (urim-search) via OIDC Trusted Publishing
+    needs: publish-release
     if: startsWith(github.ref, 'refs/tags/v') && vars.PUBLISH_PYPI == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       id-token: write
       contents: read
     steps:
-      - name: Checkout
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-
-      - name: Setup Rust
-        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
-
-      - name: Setup Python
-        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+      - name: Download all 4 platform Python wheels
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
-          python-version: "3.12"
+          pattern: wheel-*
+          merge-multiple: true
+          path: dist-py
 
-      - name: Build native liburim_ffi & Python wheel
-        run: |
-          cargo build --release -p urim-ffi
-          cp target/release/liburim_ffi.so packages/python/urim_search/
-          cp data/urim-bundle.urim.gz packages/python/urim_search/
-          python3 -m pip install --upgrade build
-          python3 -m build packages/python --wheel --outdir dist-py
-
-      - name: Publish wheel to PyPI
+      - name: Publish wheels to PyPI via Trusted Publishing
         uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # release/v1
         with:
-          packages-dir: dist-py
+          packages-dir: dist-py/
+          skip-existing: true

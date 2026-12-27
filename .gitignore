@@ -12,6 +12,10 @@ __pycache__/
 .venv/
 packages/python/build/
 packages/python/dist/
+/dist-wheels/
+/dist-cli/
+/dist-common/
+/dist-py/
 packages/python/urim_search/*.dylib
 packages/python/urim_search/*.so
 packages/python/urim_search/*.dll

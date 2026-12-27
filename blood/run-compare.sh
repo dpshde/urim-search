@@ -52,11 +52,11 @@ if [[ "$CI_MODE" == "1" ]]; then
     "$BLOOD" test)
 
   echo ""
-  echo "[2/3] Compiling Native ($HOST_ARCH) CLI and 0-import WASM (--opt 2 --lto off)..."
+  echo "[2/3] Compiling Native ($HOST_ARCH) CLI (--opt 2 --lto off) and 0-import WASM (--opt 2 --lto thin)..."
   mkdir -p "$BLOOD_DIR/build"
   (cd "$ROOT" && \
     "$BLOOD" build urim_search_cabi.main --release --opt 2 --lto off -o blood/build/urim_blood && \
-    "$BLOOD" build urim_search_cabi --release --opt 2 --lto off --target wasm32-unknown-unknown --emit cdylib -o blood/build/urim_search_ci.wasm)
+    "$BLOOD" build urim_search_cabi --release --opt 2 --lto thin --target wasm32-unknown-unknown --emit cdylib -o blood/build/urim_search_ci.wasm)
 
   echo ""
   echo "[3/3] Running 56/56 Blood golden parity, v10-Det red-team & 0-import WASM gate..."

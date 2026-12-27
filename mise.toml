@@ -25,8 +25,8 @@ sources = [
   "crates/urim-wasm/Cargo.toml",
   "crates/urim-wasm/src/**/*.rs",
 ]
-outputs = ["target/wasm32-unknown-unknown/release/urim_wasm.wasm"]
-run = "cargo build --release --target wasm32-unknown-unknown -p urim-wasm"
+outputs = ["target/wasm32-unknown-unknown/release-wasm/urim_wasm.wasm"]
+run = "cargo build --profile release-wasm --target wasm32-unknown-unknown -p urim-wasm"
 
 [tasks.ffi]
 description = "Build native C-FFI staticlib & cdylib (liburim_ffi)"

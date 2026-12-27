@@ -1,6 +1,6 @@
 {
   "schema": "urim-sources-v1",
-  "licenseSummary": "Code: MIT. Verbatim Scripture & classical/topical inputs: CC0 1.0 (BSB), Public Domain (KJV, Nave's, Heidelberg 1563), CC-BY 4.0 (OpenBible.info topics & cross-references). Offline sparse teacher for prebuilt pack.sp/pack.bi: naver/splade-v3 (CC-BY-NC-SA-4.0; strippable via `mise run pack:strip-nc`; see THIRD_PARTY_NOTICES.md).",
+  "licenseSummary": "100% strictly permissive & commercially clean: MIT (code & OOV lexicon), CC0 1.0 (BSB), Public Domain (KJV, Nave's, Heidelberg 1563), CC-BY 4.0 (OpenBible.info topics & cross-references). Zero CC-BY-NC-SA / non-commercial tables in shipped v0.2 artifacts.",
   "sources": [
     {
       "id": "bsb",
@@ -54,16 +54,6 @@
       "cacheFile": "naves-topical.txt",
       "mutable": false,
       "role": "Classical biblical topic headwords distilled into `SearchPackV3`."
-    },
-    {
-      "id": "splade-v3",
-      "name": "naver/splade-v3 (optional offline sparse teacher)",
-      "license": "CC-BY-NC-SA-4.0 (optional; strip via `mise run pack:strip-nc` or replace with an Apache-2.0 sparse teacher for strictly permissive provenance)",
-      "url": "https://huggingface.co/naver/splade-v3",
-      "downloadUrl": null,
-      "cacheFile": null,
-      "mutable": false,
-      "role": "Offline stem-aligned sparse term expansion quantized into `pack.sp` & `pack.bi` (zero runtime ML)."
     }
   ]
 }

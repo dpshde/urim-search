@@ -1,7 +1,7 @@
 # Urim Search
 
 **Offline, portable, deterministic Scripture search.**  
-Zero ML at runtime. Zero external dependencies in core. Sub-millisecond latency (`0.15 ms` native, `0.50 ms` WASM). Fits in a `1.45 MB` pack (or a `3.18 MB` self-contained bundle including verbatim BSB + KJV text).
+Zero ML at runtime. Zero external dependencies in core. Sub-millisecond latency (`0.11 ms` native, `0.25 ms` WASM). Fits in a **`798 KB` pack** (or a **`2.46 MiB` self-contained bundle** including verbatim BSB + KJV text) — **100% strictly permissive (`MIT + CC0 + PD + CC-BY 4.0`)**.
 
 > Named for the *Urim* (Exodus 28:30) — a carried, zero-infrastructure instrument of light and discernment.
 
@@ -85,13 +85,13 @@ Runs with `caps: []`, zero `std.Unsafe`, `352.5 KB` 0-import WASM (`4.4 ms` cold
 
 Most modern semantic search engines ship a `170 MB–1.2 GB` neural encoder, pay `8–68 ms` per query on a GPU, and still fall for **proof-text traps** (quoting Satan, Job's rebuked friends, or mocking accusers verbatim when a user asks an evaluative question).
 
-`urim-search` takes the opposite approach: **distill linguistic, topical, sparse-expansion, and speaker-context knowledge once offline into a compact `1.45 MB` pack (`SearchPackV3`), then execute a deterministic, inspectable `#![forbid(unsafe_code)]` Rust retrieval engine in `< 0.5 ms` completely offline.**
+`urim-search` takes the opposite approach: **distill linguistic, topical, OOV-concept, and speaker-context knowledge once offline into a compact `798 KB` pack (`SearchPackV3`), then execute a deterministic, inspectable `#![forbid(unsafe_code)]` Rust retrieval engine in `< 0.3 ms` completely offline.**
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="./docs/assets/architecture-dark.svg">
     <source media="(prefers-color-scheme: light)" srcset="./docs/assets/architecture-light.svg">
-    <img alt="Urim Search architecture: offline distillation produces 1.45 MB SearchPackV3, feeding the 0-ML Rust runtime pipeline (Parse, Recall, Guard) to return ranked verses and explain traces in 0.15 ms native or 0.50 ms WASM." src="./docs/assets/architecture-light.svg" width="840">
+    <img alt="Urim Search architecture: offline distillation produces 798 KB SearchPackV3, feeding the 0-ML Rust runtime pipeline (Parse, Recall, Guard) to return ranked verses and explain traces in 0.11 ms native or 0.25 ms WASM." src="./docs/assets/architecture-light.svg" width="840">
   </picture>
 </p>
 
@@ -142,19 +142,19 @@ Read the full mathematical & systems walkthrough in [`docs/architecture.md`](./d
 
 Tested on **`Holdout-V2`** (`150` unseen queries frozen before evaluation in [`bench/holdout-v2.json`](./bench/holdout-v2.json)). Every baseline received the same `"Book Ch:V — "` reference headers alongside verse text (zero artificial prose-only handicaps) and complete Top-5 judging (`unj=0`).
 
-- **~400× smaller full bundle (~860× pack-only) & ~120× faster than a 0.6B GPU model:** `3.18 MB` full BSB+KJV bundle (`1.45 MB` pack-only) / `0.15 ms` CPU (`~0.3–0.5 ms` WASM) vs `1.25 GB` FP16 weights / `18.6 ms` GPU.
-- **Higher exact human accuracy (`42.0%` vs `29.3%`)** on unseen queries.
-- **Lowest proof-text trap rate (`4.7%` overall / `26.7%` on adversarial traps)** vs `10.0%` / `73.3%` for `Harrier-0.6B`.
+- **~500× smaller full bundle (~1,560× pack-only) & ~160× faster than a 0.6B GPU model:** `2.46 MiB` full BSB+KJV bundle (`798 KB` pack-only) / `0.11 ms` CPU (`~0.25 ms` WASM) vs `1.25 GB` FP16 weights / `18.6 ms` GPU.
+- **Higher exact human accuracy (`40.7%` Top-1, `64.0%` Top-5, `0.514` MRR vs `29.3%` / `50.7%` / `0.377`)** on unseen queries.
+- **Lowest proof-text trap rate (`26.7%` on adversarial traps)** vs `73.3%` for `Harrier-0.6B` and `80.0%` for `BGE-Reranker`.
 
-| Engine | Footprint | Latency (p50) | Holdout-V2 Top-1 | Trap Rate (lower is safer) |
+| Engine | Footprint | Latency (p50) | Holdout-V2 Top-1 / Top-5 | HardTrap@1 (lower is safer) |
 |---|---:|---:|---:|---:|
-| **`urim-search` (`v10-Det`, 0-ML)** | **1.45 MB** | **0.15 ms CPU** | **42.0%** | **4.7%** |
-| Hybrid (`urim` + Harrier-0.6B) | 1.25 GB | ~19 ms GPU | 41.3% | 8.0% |
-| Harrier-0.6B (dense neural) | 1.25 GB | 18.6 ms GPU | 29.3% | 10.0% |
-| BGE-Reranker (cross-encoder) | 2.32 GB | 68.0 ms GPU | 27.3% | 11.3% |
-| BM25 BSB+KJV (0-ML lexical) | 2.8 MB | 0.60 ms CPU | 28.0% | 16.0% |
-| BGE-Small (33M dense) | 173 MB | 7.5 ms GPU | 24.7% | 12.7% |
-| SPLADE++ (110M sparse) | 480 MB | 13.4 ms GPU | 20.0% | 13.3% |
+| **`urim-search` (`v0.2`, 0-ML, 100% permissive)** | **798 KB** | **0.11 ms CPU** | **40.7% / 64.0%** | **26.7%** |
+| Hybrid (`urim` + Harrier-0.6B) | 1.25 GB | ~19 ms GPU | 41.3% / 63.3% | 40.0% |
+| Harrier-0.6B (dense neural) | 1.25 GB | 18.6 ms GPU | 29.3% / 50.7% | 73.3% |
+| BGE-Reranker (cross-encoder) | 2.32 GB | 68.0 ms GPU | 27.3% / 51.3% | 80.0% |
+| BM25 BSB+KJV (0-ML lexical) | 2.8 MB | 0.60 ms CPU | 28.0% / 40.7% | 66.7% |
+| BGE-Small (33M dense) | 173 MB | 7.5 ms GPU | 24.7% / 37.3% | 60.0% |
+| SPLADE++ (110M sparse) | 480 MB | 13.4 ms GPU | 20.0% / 35.3% | 60.0% |
 
 <details>
 <summary>More suites: Blind-280, GotQuestions-154, Judge NDCG@5 &amp; Adversarial HardTrap@1</summary>
@@ -200,7 +200,7 @@ Full 9-strategy tables, per-pillar breakdowns, and anti-cheating audit live in [
 | [`llms.txt`](./llms.txt) / [`skills/`](./skills/urim-search/SKILL.md) | Agent-ready discovery (`llms-full.txt`, `SKILL.md`, `AGENTS.md`, `server.json`) |
 | [`packages/js`](./packages/js) | `npm` package `urim-search` (ESM + TS types, zero runtime npm deps) |
 | [`packages/python`](./packages/python) | `PyPI` package `urim-search` (stdlib `ctypes` + `gzip`, zero runtime deps) |
-| [`data/`](./data) | Single committed canonical `urim-bundle.urim.br` (`3.18 MB`) + `checksums.sha256` (`urim-bundle.urim.gz` and `search-pack.json.br` derived via `mise run data:derive` & uploaded on Releases) |
+| [`data/`](./data) | Single committed canonical `urim-bundle.urim.br` (`2.46 MiB`) + `checksums.sha256` (`urim-bundle.urim.gz` and `798 KB` `search-pack.json.br` derived via `mise run data:derive` & uploaded on Releases) |
 | [`pipeline/`](./pipeline) | Upstream source fetcher (`fetch_sources.mjs`), bundle unpack/rebuild (`build_bundle.mjs`), Context Guard & non-NC distillation (`distill_pack.mjs`), judge prompts & OOV lexicon (`sources.json`) |
 | [`bench/`](./bench) | 56 golden parity vectors, sealed 150-query `Holdout-V2`, and un-handicapped baseline scripts |
 | [`docs/architecture.md`](./docs/architecture.md) | Complete mathematical & systems walkthrough of the scoring engine |
@@ -225,4 +225,4 @@ mise run bench:all      # run golden parity, Holdout-V2, native CLI & BM25 basel
 ## License & Provenance
 
 - **Code (`crates/`, `packages/`, `pipeline/`, `bench/`, `scripts/`, `blood/`):** [MIT License](./LICENSE).
-- **Bundled Scripture & Signals (`data/`):** Verbatim **Berean Standard Bible (CC0 1.0)**, **King James Version (Public Domain)**, **Nave's Topical Bible (Public Domain)**, **OpenBible.info Topics & Cross-References (CC-BY 4.0)**, plus offline sparse postings (`pack.sp`/`pack.bi`) distilled from **`naver/splade-v3` (CC-BY-NC-SA 4.0)**. See [`THIRD_PARTY_NOTICES.md`](./THIRD_PARTY_NOTICES.md) for full notices and commercial/non-NC guidance.
+- **Bundled Scripture & Signals (`data/`):** **100% strictly permissive & commercially clean** — verbatim **Berean Standard Bible (CC0 1.0)**, **King James Version (Public Domain)**, **Nave's Topical Bible (Public Domain)**, **OpenBible.info Topics & Cross-References (CC-BY 4.0)**, and MIT OOV lexicon (zero Non-Commercial tables). See [`THIRD_PARTY_NOTICES.md`](./THIRD_PARTY_NOTICES.md).

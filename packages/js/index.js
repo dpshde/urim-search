@@ -198,7 +198,32 @@ function wrapInstance(instance) {
   }
 
   function loadBundleText(bundleUtf8) {
-    const res = JSON.parse(call("urim_load_bundle", bundleUtf8));
+    let rawRes;
+    if (typeof ex.urim_load_bundle_take === "function") {
+      const bytes = enc.encode(String(bundleUtf8 ?? ""));
+      const inPtr = bytes.length > 0 ? ex.alloc(bytes.length) : 0;
+      if (bytes.length > 0 && inPtr === 0) {
+        throw new Error(`urim-search: WASM allocation failed (${bytes.length} bytes)`);
+      }
+      if (bytes.length > 0) {
+        new Uint8Array(ex.memory.buffer, inPtr, bytes.length).set(bytes);
+      }
+      // `urim_load_bundle_take` frees `inPtr` before index build so peak WASM RAM stays low.
+      const outPtr = ex.urim_load_bundle_take(inPtr, bytes.length);
+      const outLen = ex.last_result_len();
+      if (outPtr === 0 || outLen === 0) {
+        rawRes = "";
+      } else {
+        try {
+          rawRes = dec.decode(new Uint8Array(ex.memory.buffer, outPtr, outLen));
+        } finally {
+          ex.dealloc(outPtr, outLen);
+        }
+      }
+    } else {
+      rawRes = call("urim_load_bundle", bundleUtf8);
+    }
+    const res = JSON.parse(rawRes);
     if (!res.ok) throw new Error(res.error || "Failed to load URIM bundle");
     return res;
   }
@@ -247,7 +272,7 @@ export async function createSearch(options = {}) {
 
 /**
  * Advanced constructor for hosts (such as Interleaf or route.bible) that already
- * bundle BSB/KJV verses separately and only need the compact 1.45 MB `SearchPackV3`.
+ * bundle BSB/KJV verses separately and only need the compact 798 KB `SearchPackV3`.
  */
 export async function createSearchFromPack({ corpus, pack, wasm } = {}) {
   const wasmSrc = wasm ?? new URL("./urim_wasm.wasm", import.meta.url);

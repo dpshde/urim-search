@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 252" width="840" height="252" role="img" aria-labelledby="title desc">
   <title id="title">Urim Search Architecture</title>
-  <desc id="desc">Offline distillation compiles BSB and KJV text, topics, SPLADE++ terms, and quoted-verse metadata into a 1.45 MB SearchPackV3 artifact. At runtime, the zero-dependency Rust engine runs Parse, Recall, and Guard in 0.15 ms native or 0.50 ms WASM to return ranked verses and explain traces.</desc>
+  <desc id="desc">Offline distillation compiles BSB and KJV text, topics, OOV bridges, and quoted-verse metadata into a 798 KB SearchPackV3 artifact. At runtime, the zero-dependency Rust engine runs Parse, Recall, and Guard in 0.11 ms native or 0.25 ms WASM to return ranked verses and explain traces.</desc>
 
   <defs>
     <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
@@ -29,13 +29,13 @@
 
   <rect x="162" y="34" width="270" height="50" rx="9" fill="#161b22" stroke="#30363d"/>
   <text x="297" y="56" text-anchor="middle" class="sans title">Offline Distillation</text>
-  <text x="297" y="72" text-anchor="middle" class="sans sub">BSB · KJV · Topics · SPLADE++ · Quotes</text>
+  <text x="297" y="72" text-anchor="middle" class="sans sub">BSB · KJV · Topics · OOV · Quotes</text>
 
   <line x1="432" y1="59" x2="463" y2="59" stroke="#6e7681" stroke-width="1.5" marker-end="url(#arrow)"/>
 
   <rect x="468" y="34" width="178" height="50" rx="9" fill="#122136" stroke="#388bfd" stroke-width="1.25"/>
   <text x="557" y="56" text-anchor="middle" class="sans title-accent">SearchPackV3</text>
-  <text x="557" y="72" text-anchor="middle" class="mono sub-mono">1.45 MB · brotli</text>
+  <text x="557" y="72" text-anchor="middle" class="mono sub-mono">798 KB · brotli</text>
 
   <!-- Pack feed into Runtime Engine -->
   <line x1="557" y1="84" x2="557" y2="117" stroke="#58a6ff" stroke-width="1.5" stroke-dasharray="3.5 3" marker-end="url(#arrow-accent)"/>

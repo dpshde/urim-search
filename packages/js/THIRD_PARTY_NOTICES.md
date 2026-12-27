@@ -2,18 +2,18 @@
 
 `urim-search` source code (`crates/`, `packages/`, `pipeline/`, `bench/`, `scripts/`, `blood/`) is licensed under the **MIT License** ([LICENSE](./LICENSE)).
 
-The prebuilt search artifacts (`data/search-pack.json.br`, `data/urim-bundle.urim.br`, `data/urim-bundle.urim.gz`) combine verbatim public-domain/CC0 Scripture texts, CC-BY 4.0 topical/cross-reference signals, and offline-distilled sparse expansion weights. Review section 5 below if you require strictly commercial / non-NC provenance.
+Starting in `v0.2.0`, the shipped search artifacts (`data/urim-bundle.urim.br` and derived `urim-bundle.urim.gz` / `search-pack.json.br`) are **100% strictly permissive and commercially usable** — combining only Public Domain / CC0 Scripture & classical texts, MIT systematic OOV mappings, and CC-BY 4.0 OpenBible topical/cross-reference signals (with zero Non-Commercial `CC-BY-NC-SA` tables).
 
 ## 1. Berean Standard Bible (BSB) — Public Domain (CC0 1.0)
 - **Source:** `https://berean.bible`
 - **License:** Dedicated to the Public Domain (CC0 1.0 Universal, effective April 30, 2023).
 - **Preferred Attribution:**
   > The Holy Bible, Berean Standard Bible, BSB is produced in cooperation with Bible Hub, Discovery Bible, OpenBible.com, and the Berean Bible Translation Committee. This text of God's Word has been dedicated to the public domain.
-- **Usage in `urim-search`:** Verbatim BSB verse text is included in `urim-bundle.urim.{br,gz}` and indexed for BM25F, dual-translation diffing, and offline distillation.
+- **Usage in `urim-search`:** Verbatim BSB verse text is included in `UrimBundleV1` (`urim-bundle.urim.{br,gz}`) and indexed for BM25F, dual-translation diffing, and offline distillation.
 
 ## 2. King James Version (KJV) — Public Domain
-- **Source:** 1769 Oxford Standard Text (Public Domain worldwide outside UK Crown Letters Patent).
-- **Usage in `urim-search`:** Verbatim KJV verse text is included in `urim-bundle.urim.{br,gz}` and indexed via the corpus-intrinsic KJV-diff channel so archaic wording (e.g., *begotten*, *longsuffering*, *charity*) matches seamlessly even when displaying BSB.
+- **Source:** 1769 Oxford Standard Text (Project Gutenberg #10; Public Domain worldwide outside UK Crown Letters Patent).
+- **Usage in `urim-search`:** Verbatim KJV verse text is included in `UrimBundleV1` (`urim-bundle.urim.{br,gz}`) and indexed via the corpus-intrinsic KJV-diff channel so archaic wording (e.g., *begotten*, *longsuffering*, *charity*) matches seamlessly even when displaying BSB.
 
 ## 3. OpenBible.info Topical Bible & Cross-References — CC-BY 4.0
 - **Source:** OpenBible.info (`https://www.openbible.info/topics/`, `https://www.openbible.info/labs/cross-references/`)
@@ -22,10 +22,7 @@ The prebuilt search artifacts (`data/search-pack.json.br`, `data/urim-bundle.uri
 
 ## 4. Historical Public-Domain Evaluation & Classical Texts
 - **Heidelberg Catechism (1563):** Public Domain (English translation used in `bench/holdout-v2.json` for zero-human-touch theological Q&A evaluation).
-- **Nave's Topical Bible (1896, Orville J. Nave):** Public Domain (topical headwords distilled into `SearchPackV3`).
+- **Nave's Topical Bible (1896, Orville J. Nave, CCEL):** Public Domain (topical headwords distilled into `SearchPackV3`).
 
-## 5. Offline Sparse Teacher (`naver/splade-v3`) & Distillation Signals
-- **Source:** `naver/splade-v3` (`https://huggingface.co/naver/splade-v3`)
-- **Upstream Model License:** **CC-BY-NC-SA 4.0** (Non-Commercial, Share-Alike).
-- **Usage in `urim-search`:** Used strictly offline to generate the quantized stem-aligned sparse unigram (`pack.sp`) and window-2 pair (`pack.bi`) posting tables inside the shipped `SearchPackV3` (`data/search-pack.json.br` and `data/urim-bundle.urim.{br,gz}`). No model weights, copyrighted commentary prose, or third-party articles are bundled.
-- **Commercial / Non-NC Note:** Because `pack.sp` and `pack.bi` in the prebuilt v0.1 artifacts were distilled offline using `naver/splade-v3` (`CC-BY-NC-SA 4.0`), commercial deployments requiring purely permissive/CC-BY provenance should review that upstream license, strip `sp`/`bi` in one command via `mise run pack:strip-nc` (`bun pipeline/distill_pack.mjs --strip-nc`), or re-distill those fields with an Apache-2.0 sparse teacher.
+## 5. Optional Sparse Expansion Slots (`pack.sp` / `pack.bi`)
+- The `SearchPackV3` wire format retains optional `sp` and `bi` slots (`[]` in shipped `v0.2.0` artifacts). Earlier `v0.1.x` releases populated those optional fields offline with `naver/splade-v3` (`CC-BY-NC-SA 4.0`); `v0.2.0` removed those tables so default releases have zero Non-Commercial license constraints (cutting compressed pack size by 45% with identical `Holdout-V2` MRR and trap safety). Custom deployments may optionally populate `sp`/`bi` with any Apache-2.0 sparse teacher.

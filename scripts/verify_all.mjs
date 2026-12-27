@@ -81,7 +81,7 @@ for (const rel of forbiddenTracked) {
 }
 run("bun", ["pipeline/verify_pack.mjs"]);
 const mirrors = [
-  ["target/wasm32-unknown-unknown/release/urim_wasm.wasm", "packages/js/urim_wasm.wasm"],
+  ["target/wasm32-unknown-unknown/release-wasm/urim_wasm.wasm", "packages/js/urim_wasm.wasm"],
   ["data/urim-bundle.urim.gz", "packages/js/urim-bundle.urim.gz"],
   ["data/search-pack.json.br", "packages/js/search-pack.json.br"],
   ["LICENSE", "packages/js/LICENSE"],

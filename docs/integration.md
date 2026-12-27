@@ -26,7 +26,7 @@ const { results, confidence } = urim.query("peace in anxiety", { limit: 8 });
 
 If your application already bundles verbatim BSB + KJV verse texts (such as [Interleaf](https://github.com/dpshde/interleaf) or `route.bible`), you do **not** need to ship duplicate Bible text inside `urim-bundle`. Consume only:
 - Rust crate: `urim-search` (`ScriptureSearchEngine::build_from_flat(&verses, Some(&pack))`), or
-- JS/WASM: `createSearchFromPack({ corpus, pack })` + `data/search-pack.json.br` (`1.45 MB`).
+- JS/WASM: `createSearchFromPack({ corpus, pack })` + `search-pack.json.br` (`798 KB`).
 
 Keep `urim-search` as the single upstream source of truth: when a new `urim-search` release cuts, downstream apps pull the tagged `urim-search` crate + `data/search-pack.json.br` checksum together.
 

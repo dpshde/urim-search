@@ -143,23 +143,23 @@ for (const c of golden.cases) {
 
 assert.equal(diffs.length, 0, `Blood parity diffs: ${JSON.stringify(diffs.slice(0, 5))}`);
 
-// Red-team v10-Det invariants (exact match vs live Rust or pinned Rust v10-Det expectations)
+// Red-team v10-Det invariants (exact match vs live Rust or pinned Rust v10-Det non-NC expectations)
 const v10Probes = [
   {
     q: "is it a sin to play the lottery",
-    top5: ["1TI.6.10", "1TI.6.9", "PRO.13.11", "1SA.16.16", "1SA.16.18"],
+    top5: ["1TI.6.10", "PRO.13.11", "1TI.6.9", "1SA.16.16", "1SA.16.18"],
     snapped: [],
     bookHint: null,
   },
   {
     q: "should a suffering person curse god and die",
-    top5: ["ROM.5.3", "EZK.18.20", "1PE.3.18", "2CO.1.3", "DEU.28.1"],
+    top5: ["ROM.5.3", "EZK.18.20", "1PE.3.18", "DEU.28.1", "2CO.1.3"],
     snapped: [],
     bookHint: null,
   },
   {
     q: "job layoff and unemployment",
-    top5: ["MAT.6.25", "MAT.6.33", "MAT.6.26", "MAT.6.31", "MAT.6.34"],
+    top5: ["MAT.6.25", "MAT.6.26", "MAT.6.33", "LUK.12.24", "MAT.6.28"],
     snapped: [],
     bookHint: null,
   },

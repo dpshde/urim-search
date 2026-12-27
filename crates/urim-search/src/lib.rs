@@ -127,30 +127,53 @@ pub struct Engine {
     translations: Vec<String>,
 }
 
+/// Parsed components of a `URIM1` bundle before index construction.
+/// Splitting parsing from indexing allows WASM/FFI bridges to release the raw
+/// UTF-8 input buffer before `ScriptureSearchEngine` allocates its build arenas.
+pub struct ParsedBundle {
+    header: UrimBundleHeader,
+    corpus: CorpusIndex,
+    pack: FlatSearchPack,
+}
+
+/// Parses a plain-UTF-8 `URIM1` bundle into validated corpus + pack structures.
+pub fn parse_bundle_parts(raw: &str) -> Result<ParsedBundle, String> {
+    let (header, slices) = parse_urim_bundle(raw)?;
+    let corpus = CorpusIndex::from_tsv(slices.corpus_tsv);
+    if header.verse_count > 0 && corpus.len() != header.verse_count {
+        return Err(format!(
+            "URIM bundle verse count mismatch: header claims {}, parsed {}",
+            header.verse_count,
+            corpus.len()
+        ));
+    }
+    let pack = parse_flat_search_pack_json(slices.pack_json)?;
+    if pack.n != corpus.len() {
+        return Err(format!(
+            "URIM bundle pack alignment mismatch: pack.n={} != corpus.len={}",
+            pack.n,
+            corpus.len()
+        ));
+    }
+    Ok(ParsedBundle {
+        header,
+        corpus,
+        pack,
+    })
+}
+
 impl Engine {
-    /// Builds an engine from a self-contained UTF-8 `URIM1` bundle (`corpus TSV + SearchPackV3`).
-    pub fn from_bundle_str(raw: &str) -> Result<Self, String> {
-        let (header, slices) = parse_urim_bundle(raw)?;
-        let corpus = CorpusIndex::from_tsv(slices.corpus_tsv);
-        if header.verse_count > 0 && corpus.len() != header.verse_count {
-            return Err(format!(
-                "URIM bundle verse count mismatch: header claims {}, parsed {}",
-                header.verse_count,
-                corpus.len()
-            ));
-        }
-        let pack = parse_flat_search_pack_json(slices.pack_json)?;
-        if pack.n != corpus.len() {
-            return Err(format!(
-                "URIM bundle pack alignment mismatch: pack.n={} != corpus.len={}",
-                pack.n,
-                corpus.len()
-            ));
-        }
+    /// Builds an engine from pre-parsed `URIM1` bundle parts (consuming `pack` early).
+    pub fn from_parsed_bundle(parts: ParsedBundle) -> Self {
+        let ParsedBundle {
+            header,
+            corpus,
+            pack,
+        } = parts;
         let pack_version = pack.v as usize;
-        let inner = ScriptureSearchEngine::build_from_flat(&corpus.verses, Some(&pack));
+        let inner = ScriptureSearchEngine::build_from_flat_owned(&corpus.verses, Some(pack));
         let scratch = SearchScratch::new(inner.doc_count(), inner.label_count());
-        Ok(Self {
+        Self {
             corpus,
             inner,
             scratch,
@@ -162,7 +185,12 @@ impl Engine {
                 Some(header.pack_sha256)
             },
             translations: header.translations,
-        })
+        }
+    }
+
+    /// Builds an engine from a self-contained UTF-8 `URIM1` bundle (`corpus TSV + SearchPackV3`).
+    pub fn from_bundle_str(raw: &str) -> Result<Self, String> {
+        Ok(Self::from_parsed_bundle(parse_bundle_parts(raw)?))
     }
 
     /// Builds an engine from a canonical TSV corpus (`REF\tBSB[\tKJV]`) and optional `SearchPackV3` JSON.
@@ -176,7 +204,7 @@ impl Engine {
             None => None,
         };
         let pack_version = pack.as_ref().map(|p| p.v as usize).unwrap_or(0);
-        let inner = ScriptureSearchEngine::build_from_flat(&corpus.verses, pack.as_ref());
+        let inner = ScriptureSearchEngine::build_from_flat_owned(&corpus.verses, pack);
         let scratch = SearchScratch::new(inner.doc_count(), inner.label_count());
         let mut translations = vec!["BSB".to_string()];
         if corpus
@@ -263,16 +291,27 @@ impl BridgeState {
     }
 
     pub fn load_bundle_json(&mut self, raw: &str) -> String {
+        self.corpus = None;
+        self.pack = None;
+        self.engine = None;
         match Engine::from_bundle_str(raw) {
             Ok(eng) => {
                 let info = eng.info().to_json();
-                self.corpus = None;
-                self.pack = None;
                 self.engine = Some(eng);
                 info
             }
             Err(err) => json_err(&err),
         }
+    }
+
+    pub fn load_parsed_bundle_json(&mut self, parts: ParsedBundle) -> String {
+        self.corpus = None;
+        self.pack = None;
+        self.engine = None;
+        let eng = Engine::from_parsed_bundle(parts);
+        let info = eng.info().to_json();
+        self.engine = Some(eng);
+        info
     }
 
     pub fn load_corpus_tsv(&mut self, raw: &str) -> String {

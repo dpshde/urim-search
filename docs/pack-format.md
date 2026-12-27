@@ -24,16 +24,16 @@ GEN.1.2	Now the earth was formless and void...	And the earth was without form, a
 4. Following one `\n` separator are exact `packBytes` UTF-8 bytes of the canonical `SearchPackV3` JSON.
 5. Loaders MUST verify `parsed_verses.len() == header.verseCount == pack.n` and reject mismatched bundles loudly.
 
-### Canonical & Derived Sizes (`31,086` verses)
-- `data/urim-bundle.urim.br` (Brotli-11, **sole committed canonical data file in git**): **`3,176.1 KiB`** (`3.10 MiB`)
-- `data/urim-bundle.urim.gz` (Gzip-9, derived via `mise run data:derive` & published on GitHub Releases / npm / PyPI for universal browser `DecompressionStream("gzip")` + Python stdlib `gzip`): **`~4,157–4,172 KiB`** (`~4.06 MiB`, byte-identical decompressed)
-- Raw uncompressed `urim-bundle.urim` (unpacked on demand into gitignored `pipeline/work/` via `mise run data:unpack`): `13,239.2 KiB` (`13,556,893` bytes; `data/checksums.sha256`)
+### Canonical & Derived Sizes (`31,086` verses, `v0.2.0` 100% Permissive)
+- `data/urim-bundle.urim.br` (Brotli-11, **sole committed canonical data file in git**): **`2,520.7 KiB`** (`2.46 MiB`)
+- `data/urim-bundle.urim.gz` (Gzip-9, derived via `mise run data:derive` & published on GitHub Releases / npm / PyPI for universal browser `DecompressionStream("gzip")` + Python stdlib `gzip`): **`~3,365 KiB`** (`~3.29 MiB`, byte-identical decompressed)
+- Raw uncompressed `urim-bundle.urim` (unpacked on demand into gitignored `pipeline/work/` via `mise run data:unpack`): `11,094.5 KiB` (`11,360,796` bytes; `data/checksums.sha256`)
 
 ---
 
 ## 2. `SearchPackV3` (`search-pack.json.br`)
 
-For hosts that already ship their own canonical BSB/KJV text (e.g., Interleaf, `route.bible`), `search-pack.json.br` (`1,455.0 KiB` Brotli-11, derived deterministically from `data/urim-bundle.urim.br` via `mise run data:derive` and published on GitHub Releases & npm as `urim-search/pack`) stores only the distilled search signals keyed to canonical verse indices `0..31085`.
+For hosts that already ship their own canonical BSB/KJV text (e.g., Interleaf, `route.bible`), `search-pack.json.br` (`798.0 KiB` Brotli-11, derived deterministically from `data/urim-bundle.urim.br` via `mise run data:derive` and published on GitHub Releases & npm as `urim-search/pack`) stores only the distilled search signals keyed to canonical verse indices `0..31085`.
 
 | Field | Type | Description |
 |---|---|---|

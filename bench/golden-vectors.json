@@ -3,18 +3,18 @@
   "verseCount": 31086,
   "sourceRepo": "dpshde/route-bible",
   "sourceCommit": "e064a340c24efc4944b7479c2f0b1ad44d85e11f",
-  "packSha256": "b6f96dfa1a2505e0b6558b4ee973b6646ff8a95a5f8fb4b75dfe8ba934f92f0c",
-  "engineSha256": "cee2552355d9b86b2885b5fb40f05f8a9179a705c0ce8ab3198e7ec00f7b7a9c",
+  "packSha256": "92053ea1ee35db08e02bebd9d37518299ce2a5484f6dc69e87745811ffbb0f62",
+  "engineSha256": "36035aa963862a992ca08fc4f23575237415f77772e557c3db6b68c66ba3313e",
   "stats": {
     "topics": 20501,
     "core": 13848,
-    "sp": 13366,
-    "bi": 26250,
+    "sp": 0,
+    "bi": 0,
     "xr": 1998,
     "syn": 91,
     "hasCg": true,
-    "rawBytes": 5251654,
-    "brotliBytes": 1489881
+    "rawBytes": 3055557,
+    "brotliBytes": 817116
   },
   "cases": [
     {
@@ -30,7 +30,7 @@
         "GEN.3.20",
         "GEN.3.7"
       ],
-      "top1Score": 45.417
+      "top1Score": 44.876
     },
     {
       "query": "God won't give us more than we can handle",
@@ -60,7 +60,7 @@
         "JHN.6.27",
         "ISA.7.14"
       ],
-      "top1Score": 56.018
+      "top1Score": 55.944
     },
     {
       "query": "pride comes before",
@@ -75,7 +75,7 @@
         "PRO.29.23",
         "PRO.13.10"
       ],
-      "top1Score": 62.909
+      "top1Score": 62.9
     },
     {
       "query": "friendship",
@@ -120,7 +120,7 @@
         "2CH.21.18",
         "JOB.2.7"
       ],
-      "top1Score": 21.287
+      "top1Score": 21.353
     },
     {
       "query": "Homosexuality a sin?",
@@ -129,13 +129,13 @@
       "chapterHint": null,
       "snapped": [],
       "top5": [
-        "1CO.6.9",
         "GEN.2.24",
+        "1CO.6.9",
         "LEV.18.22",
         "ROM.1.27",
-        "GEN.1.27"
+        "ROM.1.26"
       ],
-      "top1Score": 43.435
+      "top1Score": 40.977
     },
     {
       "query": "is abortion a sin",
@@ -147,10 +147,10 @@
         "PSA.139.13",
         "PSA.139.15",
         "PSA.139.14",
-        "JER.1.5",
-        "EXO.21.22"
+        "EXO.21.22",
+        "JER.1.5"
       ],
-      "top1Score": 43.493
+      "top1Score": 43.193
     },
     {
       "query": "What does Revelation chapter 12 mean?",
@@ -238,11 +238,11 @@
       "top5": [
         "EPH.6.11",
         "EPH.6.13",
-        "EPH.6.10",
         "EPH.6.17",
-        "EPH.6.12"
+        "EPH.6.12",
+        "EPH.6.10"
       ],
-      "top1Score": 122.102
+      "top1Score": 102.092
     },
     {
       "query": "fruit of the spirit",
@@ -257,7 +257,7 @@
         "GAL.5.16",
         "GAL.5.17"
       ],
-      "top1Score": 168.828
+      "top1Score": 157.503
     },
     {
       "query": "shepherd",
@@ -283,11 +283,11 @@
       "top5": [
         "1SA.17.49",
         "1SA.17.50",
-        "1SA.17.51",
         "1SA.17.40",
+        "1SA.17.51",
         "1SA.17.4"
       ],
-      "top1Score": 124.22
+      "top1Score": 120.465
     },
     {
       "query": "jonah and the whale",
@@ -298,11 +298,11 @@
       "top5": [
         "JON.1.17",
         "MAT.12.40",
-        "JON.1.15",
         "MAT.12.41",
+        "JON.1.15",
         "JON.2.1"
       ],
-      "top1Score": 122.075
+      "top1Score": 122.105
     },
     {
       "query": "daniel in the lions den",
@@ -317,7 +317,7 @@
         "DAN.6.20",
         "DAN.6.24"
       ],
-      "top1Score": 134.691
+      "top1Score": 134.509
     },
     {
       "query": "walk on water",
@@ -347,7 +347,7 @@
         "REV.21.4",
         "PSA.30.5"
       ],
-      "top1Score": 78.61
+      "top1Score": 78.444
     },
     {
       "query": "prodigal son",
@@ -357,12 +357,12 @@
       "snapped": [],
       "top5": [
         "LUK.15.11",
-        "LUK.15.18",
         "LUK.15.20",
         "LUK.15.13",
+        "LUK.15.18",
         "LUK.15.17"
       ],
-      "top1Score": 83.343
+      "top1Score": 75.048
     },
     {
       "query": "good samaritan",
@@ -375,9 +375,9 @@
         "LUK.10.33",
         "LUK.10.31",
         "LUK.10.32",
-        "LUK.10.25"
+        "LUK.10.34"
       ],
-      "top1Score": 80.006
+      "top1Score": 70.863
     },
     {
       "query": "sermon on the mount",
@@ -392,7 +392,7 @@
         "MAT.5.5",
         "MAT.5.6"
       ],
-      "top1Score": 54.399
+      "top1Score": 53.479
     },
     {
       "query": "beatitudes",
@@ -422,7 +422,7 @@
         "JAS.2.14",
         "JAS.2.18"
       ],
-      "top1Score": 199.054
+      "top1Score": 194.453
     },
     {
       "query": "all things work together for good",
@@ -437,7 +437,7 @@
         "ACT.20.35",
         "EPH.1.10"
       ],
-      "top1Score": 172.932
+      "top1Score": 164.717
     },
     {
       "query": "nothing can separate us from the love of god",
@@ -448,11 +448,11 @@
       "top5": [
         "ROM.8.39",
         "ROM.8.35",
-        "ROM.8.38",
         "HEB.13.5",
+        "ROM.8.38",
         "1CO.13.8"
       ],
-      "top1Score": 103.195
+      "top1Score": 101.884
     },
     {
       "query": "do not be anxious about anything",
@@ -497,7 +497,7 @@
         "JER.17.9",
         "PSA.62.8"
       ],
-      "top1Score": 176.162
+      "top1Score": 175.59
     },
     {
       "query": "for god so loved the world",
@@ -522,9 +522,9 @@
       "snapped": [],
       "top5": [
         "GEN.1.1",
-        "MRK.10.6",
         "JHN.1.1",
         "GEN.1.3",
+        "MRK.10.6",
         "PSA.102.25"
       ],
       "top1Score": 158.919
@@ -538,11 +538,11 @@
       "top5": [
         "JOS.1.9",
         "DEU.31.6",
-        "PSA.31.24",
         "PSA.27.14",
-        "JOS.1.6"
+        "PSA.31.24",
+        "1CH.28.20"
       ],
-      "top1Score": 150.049
+      "top1Score": 144.173
     },
     {
       "query": "the lord is my shepherd",
@@ -553,11 +553,11 @@
       "top5": [
         "PSA.23.1",
         "JHN.10.11",
-        "PSA.23.4",
         "PSA.23.6",
-        "EZK.34.11"
+        "EZK.34.11",
+        "ZEC.13.7"
       ],
-      "top1Score": 114.757
+      "top1Score": 99.045
     },
     {
       "query": "cast all your anxiety on him",
@@ -572,7 +572,7 @@
         "PHP.4.7",
         "MAT.6.30"
       ],
-      "top1Score": 180.471
+      "top1Score": 180.41
     },
     {
       "query": "God redeems all things for his glory",
@@ -617,11 +617,11 @@
       "top5": [
         "ROM.8.39",
         "ROM.8.38",
-        "LAM.3.22",
         "PSA.136.13",
+        "LAM.3.22",
         "1CO.13.8"
       ],
-      "top1Score": 65.675
+      "top1Score": 64.336
     },
     {
       "query": "in romans faith without works is dead",
@@ -638,7 +638,7 @@
         "JAS.2.14",
         "JAS.2.18"
       ],
-      "top1Score": 199.054
+      "top1Score": 194.453
     },
     {
       "query": "corinthians patince and kindnes",
@@ -689,7 +689,7 @@
         "ISA.14.9",
         "1SA.2.10"
       ],
-      "top1Score": 50.791
+      "top1Score": 50.785
     },
     {
       "query": "acts of the flesh",
@@ -719,7 +719,7 @@
         "MAT.6.26",
         "MAT.6.31"
       ],
-      "top1Score": 74.836
+      "top1Score": 74.807
     },
     {
       "query": "peter denies jesus three times",
@@ -838,7 +838,7 @@
         "COL.1.17",
         "ROM.8.31"
       ],
-      "top1Score": 268.045
+      "top1Score": 255.311
     },
     {
       "query": "abortion",
@@ -853,7 +853,7 @@
         "JER.1.5",
         "PSA.139.16"
       ],
-      "top1Score": 57.804
+      "top1Score": 56.979
     },
     {
       "query": "who is melchizedek",
@@ -883,7 +883,7 @@
         "1CH.8.7",
         "2KI.5.15"
       ],
-      "top1Score": 42.302
+      "top1Score": 42.378
     }
   ],
   "engine": "v7-Det"

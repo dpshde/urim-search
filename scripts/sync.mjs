@@ -39,12 +39,12 @@ const version = verMatch[1];
 // 1. Derive gitignored .urim.gz and search-pack.json.br from canonical data/urim-bundle.urim.br
 run("bun", ["pipeline/build_bundle.mjs", "--derive"]);
 
-// 2. Build native + WASM artifacts
-run("cargo", ["build", "--release", "--target", "wasm32-unknown-unknown", "-p", "urim-wasm"]);
+// 2. Build native (opt-level 3) + WASM (opt-level s) artifacts
+run("cargo", ["build", "--profile", "release-wasm", "--target", "wasm32-unknown-unknown", "-p", "urim-wasm"]);
 run("cargo", ["build", "--release", "-p", "urim-ffi", "-p", "urim-cli"]);
 
 // 3. Sync derived build outputs & legal notices into packages/js and packages/python
-const wasmSrc = path.join(ROOT, "target/wasm32-unknown-unknown/release/urim_wasm.wasm");
+const wasmSrc = path.join(ROOT, "target/wasm32-unknown-unknown/release-wasm/urim_wasm.wasm");
 const bundleGz = path.join(ROOT, "data/urim-bundle.urim.gz");
 const packBr = path.join(ROOT, "data/search-pack.json.br");
 

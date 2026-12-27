@@ -87,10 +87,11 @@ impl CorpusIndex {
             let strongs_raw = cols.next().unwrap_or("");
             let entities_raw = cols.next().unwrap_or("");
 
-            let mut translations = Vec::new();
-            if !kjv.is_empty() {
-                translations.push(("KJV".to_string(), kjv.to_string()));
-            }
+            let translations = if kjv.is_empty() {
+                Vec::new()
+            } else {
+                vec![("KJV".to_string(), kjv.to_string())]
+            };
             let strongs = if strongs_raw.is_empty() {
                 Vec::new()
             } else {

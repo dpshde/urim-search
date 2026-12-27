@@ -1,9 +1,9 @@
 # Distillation, Provenance & Bundle Pipeline (`pipeline/`)
 
-`urim-search` runs with **zero machine learning at runtime** by distilling linguistic, topical, sparse-expansion, and speaker-context knowledge offline into `SearchPackV3` (`1.45 MB` brotli-11).
+`urim-search` runs with **zero machine learning at runtime** by distilling linguistic, topical, OOV-concept, and speaker-context knowledge offline into `SearchPackV3` (`798 KB` brotli-11, 100% strictly permissive).
 
 ### Single-Source Data Architecture
-- **Committed in git:** Only the single canonical lossless archive [`data/urim-bundle.urim.br`](../data/urim-bundle.urim.br) (`3.10 MiB` — pre-aligned verbatim BSB CC0 + KJV PD + `SearchPackV3`) plus [`data/checksums.sha256`](../data/checksums.sha256).
+- **Committed in git:** Only the single canonical lossless archive [`data/urim-bundle.urim.br`](../data/urim-bundle.urim.br) (`2.46 MiB` — pre-aligned verbatim BSB CC0 + KJV PD + `SearchPackV3`) plus [`data/checksums.sha256`](../data/checksums.sha256).
 - **Generated on demand (gitignored):**
   - `data/urim-bundle.urim.gz`, `data/search-pack.json.br`, and `packages/js/{urim_wasm.wasm,urim-bundle.urim.gz,search-pack.json.br}` — derived cleanly via `mise run sync` (and uploaded on GitHub Releases & npm).
   - `pipeline/work/{corpus.tsv,search-pack.json,bundle-header.json}` — plain UTF-8 unpacked on demand via `mise run data:unpack` (`~40 ms`).
@@ -18,7 +18,6 @@
 | OpenBible.info Topics & Cross-References | CC-BY 4.0 | Topical anchors (`pack.topics`) & Echo xrefs (`pack.xr`) |
 | Nave's Topical Bible (1896, CCEL) | Public Domain | Classical topical headwords |
 | Systematic OOV Concept Lexicon (`oov_lexicon.json`) | MIT | 294 post-biblical & systematic-theology concept mappings |
-| Offline sparse teacher (`naver/splade-v3`, optional) | CC-BY-NC-SA 4.0 | Stem-aligned sparse unigrams (`pack.sp`) & pairs (`pack.bi`); strip via `mise run pack:strip-nc` for strictly permissive provenance |
 
 ## Commands
 

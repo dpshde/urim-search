@@ -15,7 +15,7 @@ Before publishing `urim-search` (`v10-Det`), we ran an adversarial generalizatio
 
 ## 1. Zero-Touch `Holdout-V2` (150 Virgin Queries × 9 Un-Handicapped Strategies)
 
-> **Reproducibility note:** `Holdout-V2` (`bench/holdout-v2.json`), `urim-search` WASM evaluation (`bun bench/eval_holdout_v2.mjs`), and the zero-dep `bm25_ref_bsb_kjv` baseline (`python3 bench/eval_baselines.py --models bm25`) are runnable directly from this repo. Neural GPU comparators and `gemini-decision-2` pooled Top-5 judge rows below were recorded from our upstream GPU evaluation harness on the same frozen corpus and `Holdout-V2` queries; external prediction JSON files can be scored locally via `bun bench/eval_holdout_v2.mjs --preds <file>`.
+> **v0.2.0 non-NC pack note:** Starting in `v0.2.0`, `urim-search` strips the optional `CC-BY-NC-SA 4.0` `sp`/`bi` tables (`1.45 MB → 798 KB`, 100% strictly permissive). On the sealed `Holdout-V2` suite (`bun bench/eval_holdout_v2.mjs`), `v0.2.0` measures **`40.7%` Top-1, `64.0%` Top-5 (+0.7%), `0.514` MRR (identical), and `26.7%` HardTrap@1 (identical)**; the full 9-strategy pooled `gemini-decision-2` table below records the original `v0.1` (`v10-Det`) evaluation run alongside all GPU comparators.
 
 | # | Strategy | Family | D2 NDCG@5 | D2 T1 (/3) | Good@1 | Trap@1 | Human T1 | Human T5 | Human MRR | HardTrap@1 | `urim` vs This (W/T/L) |
 |---:|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -66,7 +66,7 @@ Before publishing `urim-search` (`v10-Det`), we ran an adversarial generalizatio
 
 | Target | Artifact Size | Cold Load | Query Latency (p50 / p95) | Runtime Deps |
 |---|---|---|---|---|
-| Native Rust CLI (`urim`) | `4.0 MB` single-file bin (embedded `.urim.br`) | `213 ms` | **`0.147 ms` / `0.394 ms`** | 0 network, 0 ML |
-| JS/TS WASM (`packages/js`) | `375 KB` `.wasm` + `4.16 MB` `.urim.gz` | `~320 ms` | **`~0.30–0.50 ms` / `~0.92 ms`** | 0 npm deps |
-| Pack-only host (Interleaf / `route.bible`) | `1.45 MB` `search-pack.json.br` | `~180 ms` | **`0.15–0.50 ms`** | Shared corpus |
-| Python C-FFI (`packages/python`) | `586 KB` `.dylib` + `4.16 MB` `.urim.gz` | `~220 ms` | **`~0.20 ms`** | 0 PyPI deps |
+| Native Rust CLI (`urim`) | `3.3 MB` single-file bin (embedded `.urim.br`) | `~185 ms` | **`~0.11 ms` / `~0.29 ms`** | 0 network, 0 ML |
+| JS/TS WASM (`packages/js`) | `378 KB` `.wasm` + `3.29 MiB` `.urim.gz` | `~260 ms` | **`~0.22–0.32 ms` / `~0.85 ms`** | 0 npm deps |
+| Pack-only host (Interleaf / `route.bible`) | `798 KB` `search-pack.json.br` | `~170 ms` | **`0.11–0.30 ms`** | Shared corpus |
+| Python C-FFI (`packages/python`) | `~590 KB` `.dylib` + `3.29 MiB` `.urim.gz` | `~190 ms` | **`~0.16 ms`** | 0 PyPI deps |

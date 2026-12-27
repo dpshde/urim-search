@@ -2667,7 +2667,26 @@ impl ScriptureSearchEngine {
         Self::build_from_flat(verses, flat.as_ref())
     }
 
+    /// Builds an engine from a pre-aligned verse slice and optional `FlatSearchPack`.
     pub fn build_from_flat(verses: &[CorpusVerse], pack: Option<&FlatSearchPack>) -> Self {
+        Self::build_from_flat_inner(verses, pack, None)
+    }
+
+    /// Consuming variant that drops `FlatSearchPack` immediately after channel ingestion,
+    /// before final WAND pools and dense packs are allocated (lowers WASM peak linear RAM).
+    pub(crate) fn build_from_flat_owned(
+        verses: &[CorpusVerse],
+        pack: Option<FlatSearchPack>,
+    ) -> Self {
+        Self::build_from_flat_inner(verses, None, pack)
+    }
+
+    fn build_from_flat_inner(
+        verses: &[CorpusVerse],
+        pack_ref: Option<&FlatSearchPack>,
+        mut pack_owned: Option<FlatSearchPack>,
+    ) -> Self {
+        let pack: Option<&FlatSearchPack> = pack_owned.as_ref().or(pack_ref);
         let n = verses.len().min(u16::MAX as usize);
         let mut corpus_idx: Vec<usize> = (0..n).collect();
         let mut already_canonical = true;
@@ -2714,8 +2733,15 @@ impl ScriptureSearchEngine {
         let mut interner = TermInterner::with_capacity(est_terms);
         let mut raw_cache: HashMap<String, (u32, u32)> =
             HashMap::with_capacity_and_hasher(if n > 1000 { 32_768 } else { 256 }, Default::default());
-        let mut postings: Vec<RawPosting> =
-            Vec::with_capacity(if n > 1000 { 1_750_000 } else { n * 16 });
+        let est_postings = if n > 1000 {
+            let p_extra = pack.filter(|_| pack_aligned).map_or(0, |p| {
+                p.topics.len() * 14 + p.gold.len() * 4 + p.core.len() * 18 + p.sp.len() * 14
+            });
+            (n * 32 + p_extra).clamp(1_550_000, 1_800_000)
+        } else {
+            n * 16
+        };
+        let mut postings: Vec<RawPosting> = Vec::with_capacity(est_postings);
 
         // First pass: normalize BSB text directly into one contiguous `norm_text_pool` (0 per-verse String allocs!)
         let mut sum_len: usize = 0;
@@ -3347,6 +3373,9 @@ impl ScriptureSearchEngine {
             default_synonym_groups_owned()
         };
 
+        // Release owned `FlatSearchPack` before allocating final WAND pools & dense packs
+        drop(pack_owned.take());
+
         // Convert `label_by_tid` -> flat `label_tok_pool` + `label_by_token`
         let total_ltoks: usize = label_by_tid.iter().map(Vec::len).sum();
         let mut label_tok_pool: Vec<u32> = Vec::with_capacity(total_ltoks);
@@ -3412,7 +3441,7 @@ impl ScriptureSearchEngine {
         let mut unified: HashMap<String, UnifiedPostings> =
             HashMap::with_capacity_and_hasher(num_terms, Default::default());
         let mut postings_pool: Vec<PostingEntry> =
-            Vec::with_capacity(if n > 1000 { 1_150_000 } else { postings.len() });
+            Vec::with_capacity(if n > 1000 { postings.len().min(1_150_000) } else { postings.len() });
         let mut dense_count: i32 = 0;
         let mut vocab_freq: HashMap<String, u32> =
             HashMap::with_capacity_and_hasher(num_terms, Default::default());

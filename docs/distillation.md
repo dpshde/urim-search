@@ -9,7 +9,7 @@
 The Bible is a **fixed, finite canon (`31,086` verses)**. Unlike web search over billions of mutating pages, Scripture's verses do not change every hour. That means:
 - Running a `0.6B`-parameter neural transformer on every user keystroke wastes `1.2 GB` of RAM/disk and `15–68 ms` of GPU compute to re-derive relationships that are *static properties of the 31,086 verses*.
 - Worse, dense bi-encoders blindly embed quoted opposition speech (*"Curse God and die"*, *"Let us eat and drink, for tomorrow we die"*) right next to user questions about those exact words.
-- By grading speaker context, topic authority, sparse lexical expansions, and modern OOV bridges **once offline**, every client gets `0.15–0.50 ms` sub-millisecond search in `1.45 MB` — completely offline, with zero API keys and zero GPU.
+- By grading speaker context, topic authority, and modern OOV bridges **once offline**, every client gets `0.11–0.25 ms` sub-millisecond search in `798 KB` — completely offline, 100% strictly permissive, with zero API keys and zero GPU.
 
 ---
 
@@ -59,4 +59,4 @@ OPENAI_BASE_URL=http://127.0.0.1:11434/v1 OPENAI_MODEL=qwen2.5:14b \
   bun pipeline/distill_pack.mjs --judge=openai-compat
 ```
 
-See [`pipeline/sources.json`](../pipeline/sources.json) and [`THIRD_PARTY_NOTICES.md`](../THIRD_PARTY_NOTICES.md) for full dataset provenance, including the `CC-BY-NC-SA 4.0` upstream model license on the `naver/splade-v3` offline teacher used for `pack.sp`/`pack.bi`.
+See [`pipeline/sources.json`](../pipeline/sources.json) and [`THIRD_PARTY_NOTICES.md`](../THIRD_PARTY_NOTICES.md) for full dataset provenance (100% strictly permissive `MIT + CC0 1.0 + PD + CC-BY 4.0` as of `v0.2.0`; optional `pack.sp`/`pack.bi` slots remain empty by default and may be populated with any Apache-2.0 sparse teacher).

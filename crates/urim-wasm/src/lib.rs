@@ -1,6 +1,6 @@
 use std::alloc::{alloc as std_alloc, dealloc as std_dealloc, Layout};
 use std::cell::{Cell, RefCell};
-use urim_search::{books_catalog_json, BridgeState};
+use urim_search::{books_catalog_json, parse_bundle_parts, BridgeState};
 
 thread_local! {
     static LAST_LEN: Cell<usize> = const { Cell::new(0) };
@@ -60,6 +60,31 @@ fn write_output_owned(s: String) -> *mut u8 {
 pub unsafe extern "C" fn urim_load_bundle(ptr: *const u8, len: usize) -> *mut u8 {
     let raw = unsafe { read_input(ptr, len) };
     let out = BRIDGE.with(|b| b.borrow_mut().load_bundle_json(raw));
+    write_output_owned(out)
+}
+
+/// Consuming bundle loader: parses `URIM1`, frees the caller's `alloc(len)` input buffer
+/// BEFORE building the WAND index (reusing the freed input hole to cut WASM peak RAM).
+///
+/// # Safety
+/// `ptr` must have been allocated via `alloc(len)` and must NOT be passed to `dealloc` by the caller.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn urim_load_bundle_take(ptr: *mut u8, len: usize) -> *mut u8 {
+    let parsed = {
+        let raw = unsafe { read_input(ptr, len) };
+        parse_bundle_parts(raw)
+    };
+    unsafe { dealloc(ptr, len) };
+    let out = match parsed {
+        Ok(parts) => BRIDGE.with(|b| b.borrow_mut().load_parsed_bundle_json(parts)),
+        Err(err) => {
+            let mut s = String::with_capacity(err.len() + 24);
+            s.push_str("{\"ok\":false,\"error\":");
+            urim_search::json::push_json_escaped(&mut s, &err);
+            s.push('}');
+            s
+        }
+    };
     write_output_owned(out)
 }
 

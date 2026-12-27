@@ -1,6 +1,6 @@
 # Urim Search
 
-> Offline, portable, zero-ML deterministic Scripture search engine (`< 0.5 ms` WASM, `0.15 ms` native, `1.45 MB` pack / `3.18 MB` pre-aligned BSB+KJV bundle, full-canon Context Guard).
+> Offline, portable, zero-ML deterministic Scripture search engine (`< 0.3 ms` WASM, `0.11 ms` native, `798 KB` pack / `2.46 MiB` pre-aligned BSB+KJV bundle, 100% strictly permissive, full-canon Context Guard).
 
 Urim Search is a single-source `#![forbid(unsafe_code)]`, zero-dependency Rust engine with native Blood (`caps: []`), WebAssembly (`npm`), Python (`PyPI`), C99 FFI, standalone CLI, and stdio MCP (`urim mcp`) interfaces.
 
@@ -30,7 +30,7 @@ Urim Search is a single-source `#![forbid(unsafe_code)]`, zero-dependency Rust e
 
 ## Artifacts, Pipeline & Benchmarks
 
-- [Canonical Artifact & Checksums](./data/checksums.sha256): single committed `urim-bundle.urim.br` (`3.10 MiB`), with `search-pack.json.br` (`1.45 MB`) and `urim-bundle.urim.gz` (`4.06 MiB`) derived via `mise run data:derive` & uploaded on GitHub Releases
+- [Canonical Artifact & Checksums](./data/checksums.sha256): single committed `urim-bundle.urim.br` (`2.46 MiB`), with `search-pack.json.br` (`798 KB`) and `urim-bundle.urim.gz` (`3.29 MiB`) derived via `mise run data:derive` & uploaded on GitHub Releases
 - [Reproducible Pipeline](./pipeline/README.md): [sources.json](./pipeline/sources.json), [fetch_sources.mjs](./pipeline/fetch_sources.mjs), [oov_lexicon.json](./pipeline/oov_lexicon.json), [distill_pack.mjs](./pipeline/distill_pack.mjs), [build_bundle.mjs](./pipeline/build_bundle.mjs), [verify_pack.mjs](./pipeline/verify_pack.mjs)
 - [Leak-Free Evaluation Suite](./bench/README.md): [golden-vectors.json](./bench/golden-vectors.json) (56 vectors), [holdout-v2.json](./bench/holdout-v2.json) (150 virgin queries), [eval_holdout_v2.mjs](./bench/eval_holdout_v2.mjs), [eval_baselines.py](./bench/eval_baselines.py)
 - [License & Third-Party Provenance](./THIRD_PARTY_NOTICES.md): MIT code; CC0 BSB, Public Domain KJV & Nave's, CC-BY 4.0 OpenBible topics/xrefs

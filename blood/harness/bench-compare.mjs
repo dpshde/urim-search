@@ -86,7 +86,8 @@ const stat = (arr) => {
   };
 };
 
-console.log(`Rust WASM (375.0 KB)          : cold=${rustInitMs.toFixed(1)}ms | p50=${stat(rustTimes).p50}ms | p95=${stat(rustTimes).p95}ms`);
+const rustWasmKb = fs.statSync(path.join(ROOT, "packages/js/urim_wasm.wasm")).size / 1024;
+console.log(`Rust WASM (${rustWasmKb.toFixed(1)} KB)          : cold=${rustInitMs.toFixed(1)}ms | p50=${stat(rustTimes).p50}ms | p95=${stat(rustTimes).p95}ms`);
 console.log(`Blood WASM opt3 (${bloodO3.kb.toFixed(1)} KB) : cold=${bloodO3.initMs.toFixed(1)}ms | p50=${stat(o3Times).p50}ms | p95=${stat(o3Times).p95}ms | linearRAM=${bloodO3.ramMb.toFixed(1)}MB`);
 console.log(`Blood WASM optz (${bloodOptZ.kb.toFixed(1)} KB) : cold=${bloodOptZ.initMs.toFixed(1)}ms | p50=${stat(zTimes).p50}ms | p95=${stat(zTimes).p95}ms | linearRAM=${bloodOptZ.ramMb.toFixed(1)}MB`);
 

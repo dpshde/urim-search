@@ -31,7 +31,7 @@ console.log(trace.evaluativeQuestion, trace.confidenceBand, trace.results[0].con
 
 ## Bring Your Own Corpus (`createSearchFromPack`)
 
-If your app already ships BSB/KJV verse rows (for example, Interleaf or `route.bible`), load only the compact 1.45 MB `SearchPackV3`:
+If your app already ships BSB/KJV verse rows (for example, Interleaf or `route.bible`), load only the compact 798 KB `SearchPackV3`:
 
 ```ts
 import { createSearchFromPack } from "urim-search";

@@ -2,6 +2,12 @@
 
 All notable changes to `urim-search` are documented in this file.
 
+## [0.2.0] - 2026-12-26
+
+- **100% Strictly Permissive `798 KB` Default Pack (`MIT + CC0 1.0 + PD + CC-BY 4.0`):** Dropped the optional `naver/splade-v3` (`CC-BY-NC-SA 4.0`) `pack.sp` and `pack.bi` tables from the shipped `SearchPackV3`, shrinking `search-pack.json.br` by **45.2%** (`1,455 KB → 798 KB`), shrinking `urim-bundle.urim.br` by **20.6%** (`3,176 KB → 2,521 KB`), eliminating the project's only Non-Commercial license caveat, and preserving `Holdout-V2` MRR (`0.514`), `HardTrap@1` (`26.7%`), and higher `Top-5` (`64.0%` vs `63.3%`).
+- **Rust WASM Peak RAM & Native Speed Optimizations:** Added `urim_load_bundle_take` (releasing the UTF-8 bundle buffer before WAND index construction), consuming `build_from_flat_owned` (dropping `FlatSearchPack` before final pools), exact-capacity `CorpusIndex` translation vectors, and split Cargo release profiles (`opt-level = 3` for native CLI/FFI → `~0.11 ms` p50; `release-wasm` `opt-level = "s"` keeping `urim_wasm.wasm` compact while cutting WASM peak linear RAM by >30%).
+- **Single-Source Data Hygiene & Upstream Provenance Pipeline:** Kept `data/urim-bundle.urim.br` as the sole committed data file (deriving `.urim.gz`, `search-pack.json.br`, and `packages/js/urim_wasm.wasm` via `mise run sync`), added `pipeline/fetch_sources.mjs`, `mise run data:unpack`, and a parallel SHA-256-verified Blood `0.0.23` CI/release parity gate.
+
 ## [0.1.3] - 2026-12-26
 
 - **Zero-Dependency Typographic CLI (`crates/urim-cli`):** Upgraded `urim`, `urim explain`, `urim info`, and `--help` with TTY-aware 16-color ANSI styling (`std::io::IsTerminal`, `NO_COLOR`, `CLICOLOR`, `--plain`, `--color`, `--no-color`), human-readable citations (`1 Timothy 6:10`, `Psalm 23:2`), 74-column soft word-wrapping, quiet peripheral metadata, calibrated low-confidence abstention notices, `-v` / `--scores` opt-in telemetry, and clean unwrapped plain paragraphs when piped.

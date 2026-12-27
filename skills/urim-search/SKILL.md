@@ -24,7 +24,7 @@ description: >-
    - **Rust (`cargo add urim-search`):** `Engine::from_bundle_str(&utf8)?.search(query, &SearchOptions::default())`
    - **Python (`pip install urim-search`):** `from urim_search import create_search; create_search().search(query, limit=5)`
    - **Blood (`urim_search`):** Zero-capability `caps: []` package at repo root (`package.blood`) + `urim_search_cabi` (`blood/cabi`).
-2. **Bring-your-own-corpus host (e.g., Interleaf, `route.bible`):** If the host already bundles verbatim BSB/KJV text, load only `data/search-pack.json.br` (`1.45 MB`) via `createSearchFromPack({ corpus, pack })` or `ScriptureSearchEngine::build_from_flat(&verses, Some(&pack))`.
+2. **Bring-your-own-corpus host (e.g., Interleaf, `route.bible`):** If the host already bundles verbatim BSB/KJV text, load only `search-pack.json.br` (`798 KB`) via `createSearchFromPack({ corpus, pack })` or `ScriptureSearchEngine::build_from_flat(&verses, Some(&pack))`.
 3. **Agent / Tool-calling via Offline Stdio MCP:** Launch `urim mcp` (zero network, zero API keys). Tools:
    - `urim_search` — `{ query, limit?, translation?, ignoreBookHint? }`
    - `urim_explain` — glass-box token, synonym, OOV, confidence, and Context Guard trace

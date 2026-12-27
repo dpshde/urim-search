@@ -64,22 +64,40 @@ run = "cargo test --workspace"
 
 # --- Sync, Pipeline & Data Integrity ---
 
+[tasks."data:derive"]
+description = "Derive gitignored urim-bundle.urim.gz and search-pack.json.br from canonical data/urim-bundle.urim.br"
+sources = ["data/urim-bundle.urim.br", "pipeline/build_bundle.mjs"]
+outputs = ["data/urim-bundle.urim.gz", "data/search-pack.json.br"]
+run = "bun pipeline/build_bundle.mjs --derive"
+
+[tasks."data:unpack"]
+description = "Unpack canonical data/urim-bundle.urim.br to raw UTF-8 TSV + readable JSON in pipeline/work/"
+run = "bun pipeline/build_bundle.mjs --unpack"
+
+[tasks."pipeline:fetch"]
+description = "Fetch open upstream sources (BSB CC0, KJV PD, OpenBible CC-BY, Nave's PD) into gitignored pipeline/cache/"
+run = "bun pipeline/fetch_sources.mjs"
+
 [tasks.sync]
-description = "Build WASM/FFI/CLI and sync zero-drift package mirrors, agent manifests & checksums"
-depends = ["wasm", "ffi", "cli"]
+description = "Derive data encodings, build WASM/FFI/CLI & sync package mirrors, agent manifests & checksums"
+depends = ["data:derive", "wasm", "ffi", "cli"]
 run = "bun scripts/sync.mjs"
 
 [tasks."pack:verify"]
-description = "Verify SearchPackV3 schema, Context Guard, checksums, and URIM1 bundle integrity"
+description = "Verify canonical URIM1 bundle, SearchPackV3 schema, Context Guard, checksums & derived parity"
 run = "bun pipeline/verify_pack.mjs"
 
+[tasks."pack:strip-nc"]
+description = "Produce a strictly permissive (non-NC) SearchPackV3 with SPLADE sp/bi stripped into pipeline/work/"
+run = "bun pipeline/distill_pack.mjs --strip-nc"
+
 [tasks."bundle:build"]
-description = "Rebuild pre-aligned URIM1 bundle (BSB CC0 + KJV PD + SearchPackV3)"
+description = "Rebuild pre-aligned URIM1 bundle (defaults to canonical corpus/pack if --corpus/--pack omitted)"
 run = "bun pipeline/build_bundle.mjs"
 
 [tasks.wheel]
 description = "Build native PEP 427 Python wheel (urim_search-*.whl) with zero external deps"
-depends = ["ffi"]
+depends = ["ffi", "data:derive"]
 run = "python3 scripts/build_python_wheel.py"
 
 # --- Verification ---
@@ -113,6 +131,7 @@ run = "./target/release/urim bench"
 
 [tasks."bench:baselines"]
 description = "Run zero-dependency un-handicapped BM25 baseline comparator on Holdout-V2"
+depends = ["data:derive"]
 run = "python3 bench/eval_baselines.py --models bm25"
 
 [tasks.bench]

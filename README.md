@@ -7,8 +7,8 @@ Zero ML at runtime. Zero external dependencies in core. Sub-millisecond latency 
 
 `urim-search` is the single open-source home for:
 - **Packages:** Rust (`crates/urim-search`), JS/TS WebAssembly (`packages/js`), Python C-FFI (`packages/python`), C ABI (`crates/urim-ffi`), pure Blood (`package.blood` + `blood/cabi`), and standalone CLI + offline stdio MCP (`urim mcp`).
-- **Agent-Ready Discovery:** [`llms.txt`](./llms.txt), [`llms-full.txt`](./llms-full.txt), [`AGENTS.md`](./AGENTS.md), [`skills/urim-search/SKILL.md`](./skills/urim-search/SKILL.md), [`.well-known/agent-skills/index.json`](./.well-known/agent-skills/index.json), and [`server.json`](./server.json) (`urim mcp`).
-- **Prebuilt Open Artifacts:** `data/urim-bundle.urim.{br,gz}` (pre-aligned BSB CC0 + KJV PD + `SearchPackV3`) and `data/search-pack.json.br` (for apps that already ship Bible text).
+- **Agent-Ready Discovery:** [`llms.txt`](./llms.txt), [`llms-full.txt`](./llms-full.txt), [`AGENTS.md`](./AGENTS.md), [`skills/urim-search/SKILL.md`](./skills/urim-search/SKILL.md), and [`server.json`](./server.json) (`urim mcp`).
+- **Prebuilt Open Artifacts:** Single canonical `data/urim-bundle.urim.br` in git (pre-aligned BSB CC0 + KJV PD + `SearchPackV3`), with `.urim.gz`, `search-pack.json.br`, and `urim_wasm.wasm` derived automatically by `mise run sync` and published on GitHub Releases & npm.
 - **Transparency & Verification:** Glass-box `explain()` traces, deep architecture docs (`docs/`), Context Guard re-distillation & verification pipeline (`pipeline/`), and leak-free public benchmarks (`bench/`).
 
 ---
@@ -197,11 +197,11 @@ Full 9-strategy tables, per-pillar breakdowns, and anti-cheating audit live in [
 | [`crates/urim-ffi`](./crates/urim-ffi) | Thread-safe C99 ABI (`include/urim_search.h`, `staticlib` + `cdylib`) for Python/Swift/Go/C |
 | [`crates/urim-cli`](./crates/urim-cli) | Single-file `urim` CLI (`4.0 MB` with embedded BSB+KJV+pack fallback + offline `urim mcp` server) |
 | [`package.blood`](./package.blood) / [`blood/`](./blood/BENCHMARK_REPORT.md) | Pure `caps: []`, zero-`std.Unsafe` Blood library (`urim_search`) + `urim_search_cabi` (`352 KB` 0-import WASM, `56/56` Rust parity) |
-| [`llms.txt`](./llms.txt) / [`skills/`](./skills/urim-search/SKILL.md) | Agent-ready discovery (`llms-full.txt`, `SKILL.md`, `.well-known/agent-skills/index.json`, `AGENTS.md`, `server.json`) |
+| [`llms.txt`](./llms.txt) / [`skills/`](./skills/urim-search/SKILL.md) | Agent-ready discovery (`llms-full.txt`, `SKILL.md`, `AGENTS.md`, `server.json`) |
 | [`packages/js`](./packages/js) | `npm` package `urim-search` (ESM + TS types, zero runtime npm deps) |
 | [`packages/python`](./packages/python) | `PyPI` package `urim-search` (stdlib `ctypes` + `gzip`, zero runtime deps) |
-| [`data/`](./data) | Prebuilt `search-pack.json.br` (`1.45 MB`), `urim-bundle.urim.br` (`3.18 MB`), `urim-bundle.urim.gz` (`4.16 MB`), `checksums.sha256` |
-| [`pipeline/`](./pipeline) | Context Guard re-distillation runner, bundle builder, judge prompts & OOV lexicon (`sources.json`) |
+| [`data/`](./data) | Single committed canonical `urim-bundle.urim.br` (`3.18 MB`) + `checksums.sha256` (`urim-bundle.urim.gz` and `search-pack.json.br` derived via `mise run data:derive` & uploaded on Releases) |
+| [`pipeline/`](./pipeline) | Upstream source fetcher (`fetch_sources.mjs`), bundle unpack/rebuild (`build_bundle.mjs`), Context Guard & non-NC distillation (`distill_pack.mjs`), judge prompts & OOV lexicon (`sources.json`) |
 | [`bench/`](./bench) | 56 golden parity vectors, sealed 150-query `Holdout-V2`, and un-handicapped baseline scripts |
 | [`docs/architecture.md`](./docs/architecture.md) | Complete mathematical & systems walkthrough of the scoring engine |
 | [`docs/pack-format.md`](./docs/pack-format.md) | Byte-for-byte `SearchPackV3` and `UrimBundleV1` (`URIM1`) format specification |
@@ -214,9 +214,12 @@ Full 9-strategy tables, per-pillar breakdowns, and anti-cheating audit live in [
 ## Recreate & Verify Everything Locally
 
 ```bash
-mise run sync       # build WASM, C-FFI, CLI & sync all package mirrors
-mise run check:all  # verify Rust/WASM/FFI/Python/CLI/MCP, pack integrity & run core benchmarks
-mise run bench:all  # run golden parity, Holdout-V2, native CLI & BM25 baseline (add `blood:compare` if Blood is installed)
+mise run sync           # derive .urim.gz & search-pack.json.br, build WASM/FFI/CLI & sync mirrors
+mise run data:unpack    # unpack canonical .urim.br -> raw UTF-8 corpus.tsv + readable search-pack.json in pipeline/work/
+mise run pipeline:fetch # fetch open upstream sources (BSB, KJV, OpenBible, Nave's) into gitignored pipeline/cache/
+mise run pack:strip-nc  # emit strictly permissive (non-NC) SearchPackV3 without SPLADE sp/bi
+mise run check:all      # verify Rust/WASM/FFI/Python/CLI/MCP, pack integrity & run core benchmarks
+mise run bench:all      # run golden parity, Holdout-V2, native CLI & BM25 baseline (add `blood:compare` if Blood is installed)
 ```
 
 ## License & Provenance

@@ -11,8 +11,8 @@ Zero ML at runtime. Zero external dependencies in core. Sub-millisecond latency 
 
 `urim-search` is the single open-source home for:
 - **Packages:** Rust (`crates/urim-search`), JS/TS WebAssembly (`packages/js`), Python C-FFI (`packages/python`), C ABI (`crates/urim-ffi`), pure Blood (`package.blood` + `blood/cabi`), and standalone CLI + offline stdio MCP (`urim mcp`).
-- **Agent-Ready Discovery:** [`llms.txt`](./llms.txt), [`llms-full.txt`](./llms-full.txt), [`AGENTS.md`](./AGENTS.md), [`skills/urim-search/SKILL.md`](./skills/urim-search/SKILL.md), [`.well-known/agent-skills/index.json`](./.well-known/agent-skills/index.json), and [`server.json`](./server.json) (`urim mcp`).
-- **Prebuilt Open Artifacts:** `data/urim-bundle.urim.{br,gz}` (pre-aligned BSB CC0 + KJV PD + `SearchPackV3`) and `data/search-pack.json.br` (for apps that already ship Bible text).
+- **Agent-Ready Discovery:** [`llms.txt`](./llms.txt), [`llms-full.txt`](./llms-full.txt), [`AGENTS.md`](./AGENTS.md), [`skills/urim-search/SKILL.md`](./skills/urim-search/SKILL.md), and [`server.json`](./server.json) (`urim mcp`).
+- **Prebuilt Open Artifacts:** Single canonical `data/urim-bundle.urim.br` in git (pre-aligned BSB CC0 + KJV PD + `SearchPackV3`), with `.urim.gz`, `search-pack.json.br`, and `urim_wasm.wasm` derived automatically by `mise run sync` and published on GitHub Releases & npm.
 - **Transparency & Verification:** Glass-box `explain()` traces, deep architecture docs (`docs/`), Context Guard re-distillation & verification pipeline (`pipeline/`), and leak-free public benchmarks (`bench/`).
 
 ---
@@ -201,11 +201,11 @@ Full 9-strategy tables, per-pillar breakdowns, and anti-cheating audit live in [
 | [`crates/urim-ffi`](./crates/urim-ffi) | Thread-safe C99 ABI (`include/urim_search.h`, `staticlib` + `cdylib`) for Python/Swift/Go/C |
 | [`crates/urim-cli`](./crates/urim-cli) | Single-file `urim` CLI (`4.0 MB` with embedded BSB+KJV+pack fallback + offline `urim mcp` server) |
 | [`package.blood`](./package.blood) / [`blood/`](./blood/BENCHMARK_REPORT.md) | Pure `caps: []`, zero-`std.Unsafe` Blood library (`urim_search`) + `urim_search_cabi` (`352 KB` 0-import WASM, `56/56` Rust parity) |
-| [`llms.txt`](./llms.txt) / [`skills/`](./skills/urim-search/SKILL.md) | Agent-ready discovery (`llms-full.txt`, `SKILL.md`, `.well-known/agent-skills/index.json`, `AGENTS.md`, `server.json`) |
+| [`llms.txt`](./llms.txt) / [`skills/`](./skills/urim-search/SKILL.md) | Agent-ready discovery (`llms-full.txt`, `SKILL.md`, `AGENTS.md`, `server.json`) |
 | [`packages/js`](./packages/js) | `npm` package `urim-search` (ESM + TS types, zero runtime npm deps) |
 | [`packages/python`](./packages/python) | `PyPI` package `urim-search` (stdlib `ctypes` + `gzip`, zero runtime deps) |
-| [`data/`](./data) | Prebuilt `search-pack.json.br` (`1.45 MB`), `urim-bundle.urim.br` (`3.18 MB`), `urim-bundle.urim.gz` (`4.16 MB`), `checksums.sha256` |
-| [`pipeline/`](./pipeline) | Context Guard re-distillation runner, bundle builder, judge prompts & OOV lexicon (`sources.json`) |
+| [`data/`](./data) | Single committed canonical `urim-bundle.urim.br` (`3.18 MB`) + `checksums.sha256` (`urim-bundle.urim.gz` and `search-pack.json.br` derived via `mise run data:derive` & uploaded on Releases) |
+| [`pipeline/`](./pipeline) | Upstream source fetcher (`fetch_sources.mjs`), bundle unpack/rebuild (`build_bundle.mjs`), Context Guard & non-NC distillation (`distill_pack.mjs`), judge prompts & OOV lexicon (`sources.json`) |
 | [`bench/`](./bench) | 56 golden parity vectors, sealed 150-query `Holdout-V2`, and un-handicapped baseline scripts |
 | [`docs/architecture.md`](./docs/architecture.md) | Complete mathematical & systems walkthrough of the scoring engine |
 | [`docs/pack-format.md`](./docs/pack-format.md) | Byte-for-byte `SearchPackV3` and `UrimBundleV1` (`URIM1`) format specification |
@@ -218,9 +218,12 @@ Full 9-strategy tables, per-pillar breakdowns, and anti-cheating audit live in [
 ## Recreate & Verify Everything Locally
 
 ```bash
-mise run sync       # build WASM, C-FFI, CLI & sync all package mirrors
-mise run check:all  # verify Rust/WASM/FFI/Python/CLI/MCP, pack integrity & run core benchmarks
-mise run bench:all  # run golden parity, Holdout-V2, native CLI & BM25 baseline (add `blood:compare` if Blood is installed)
+mise run sync           # derive .urim.gz & search-pack.json.br, build WASM/FFI/CLI & sync mirrors
+mise run data:unpack    # unpack canonical .urim.br -> raw UTF-8 corpus.tsv + readable search-pack.json in pipeline/work/
+mise run pipeline:fetch # fetch open upstream sources (BSB, KJV, OpenBible, Nave's) into gitignored pipeline/cache/
+mise run pack:strip-nc  # emit strictly permissive (non-NC) SearchPackV3 without SPLADE sp/bi
+mise run check:all      # verify Rust/WASM/FFI/Python/CLI/MCP, pack integrity & run core benchmarks
+mise run bench:all      # run golden parity, Holdout-V2, native CLI & BM25 baseline (add `blood:compare` if Blood is installed)
 ```
 
 ## License & Provenance
@@ -367,16 +370,16 @@ GEN.1.2	Now the earth was formless and void...	And the earth was without form, a
 4. Following one `\n` separator are exact `packBytes` UTF-8 bytes of the canonical `SearchPackV3` JSON.
 5. Loaders MUST verify `parsed_verses.len() == header.verseCount == pack.n` and reject mismatched bundles loudly.
 
-### Shipped Compressed Sizes (`31,086` verses)
-- `data/urim-bundle.urim.br` (Brotli-11): **`3,176.1 KiB`** (`3.10 MiB`)
-- `data/urim-bundle.urim.gz` (Gzip-9, universal browser `DecompressionStream("gzip")` + Python stdlib `gzip`): **`4,157.0 KiB`** (`4.06 MiB`)
-- Raw uncompressed `urim-bundle.urim`: `13,239.2 KiB` (`13,556,893` bytes; `data/checksums.sha256`)
+### Canonical & Derived Sizes (`31,086` verses)
+- `data/urim-bundle.urim.br` (Brotli-11, **sole committed canonical data file in git**): **`3,176.1 KiB`** (`3.10 MiB`)
+- `data/urim-bundle.urim.gz` (Gzip-9, derived via `mise run data:derive` & published on GitHub Releases / npm / PyPI for universal browser `DecompressionStream("gzip")` + Python stdlib `gzip`): **`~4,157–4,172 KiB`** (`~4.06 MiB`, byte-identical decompressed)
+- Raw uncompressed `urim-bundle.urim` (unpacked on demand into gitignored `pipeline/work/` via `mise run data:unpack`): `13,239.2 KiB` (`13,556,893` bytes; `data/checksums.sha256`)
 
 ---
 
-## 2. `SearchPackV3` (`data/search-pack.json.br`)
+## 2. `SearchPackV3` (`search-pack.json.br`)
 
-For hosts that already ship their own canonical BSB/KJV text (e.g., Interleaf, `route.bible`), `data/search-pack.json.br` (`1,455.0 KB` Brotli-11) stores only the distilled search signals keyed to canonical verse indices `0..31085`.
+For hosts that already ship their own canonical BSB/KJV text (e.g., Interleaf, `route.bible`), `search-pack.json.br` (`1,455.0 KiB` Brotli-11, derived deterministically from `data/urim-bundle.urim.br` via `mise run data:derive` and published on GitHub Releases & npm as `urim-search/pack`) stores only the distilled search signals keyed to canonical verse indices `0..31085`.
 
 | Field | Type | Description |
 |---|---|---|
@@ -387,11 +390,11 @@ For hosts that already ship their own canonical BSB/KJV text (e.g., Interleaf, `
 | `cg` | base64 (`n` bytes, optional) | **Context Guard:** bit 0 = `badSpeaker` flag, bits 1–7 = quantized `trapRisk` (`0..127`) |
 | `syn` | `string[][]` (optional) | Synonym groups merged with engine defaults (includes cross-translation Hebrew/Greek verb bridges) |
 | `gold` | `[idx, "terms"][]` | High-precision canonical anchor annotations |
-| `topics` | `[label, idx, w, ...][]` | Demand-denoised OpenBible topics & systematic OOV concept postings (`w` in `0..255`) |
+| `topics` | `[label, [idx, w, ...]][]` | Demand-denoised OpenBible topics & systematic OOV concept postings (`w` in `0..255`) |
 | `core` | `[idx, "topics", "questions"][]` | Distilled pastoral question & topic templates |
-| `sp` | `[stem, idx, w, ...][]` | Offline stem-aligned `SPLADE++` sparse unigram postings (`w` in `0..255`) |
-| `bi` | `["a b", idx, w, ...][]` | Offline unordered window-2 concept pair postings |
-| `xr` | `[src_idx, dst_idx, w, ...][]` | Typed Echo cross-reference propagation edges |
+| `sp` | `[stem, [idx, w, ...]][]` | Offline stem-aligned `SPLADE++` sparse unigram postings (`w` in `0..255`) |
+| `bi` | `["a b", [idx, w, ...]][]` | Offline unordered window-2 concept pair postings |
+| `xr` | `[src_idx, [dst_idx, w, ...]][]` | Typed Echo cross-reference propagation edges |
 
 ### Alignment Guarantee
 `ScriptureSearchEngine` maps each verse's canonical `REF` (`GEN.1.1`..`REV.22.21`) onto canonical canon order internally (`corpus_idx`), so even if a bring-your-own-corpus host loads books or shards out of order, positional `SearchPackV3` indices remain aligned as long as the same `n` canonical verses are present.
@@ -433,13 +436,25 @@ The Bible is a **fixed, finite canon (`31,086` verses)**. Unlike web search over
 
 ---
 
-## Reproducing Context Guard & Auditing Packs (Gemini Decisions API v2 or Local LLMs)
+## Reproducing, Stripping NC Tables & Auditing Packs
 
-`pipeline/distill_pack.mjs` reproduces the full-canon Context Guard (`cg`) pass and leak-shield checks on top of a base `SearchPackV3` using pluggable judge backends (the exact prompts for topic denoising and OOV bridging plus `oov_lexicon.json` are checked in under `pipeline/`):
+`pipeline/fetch_sources.mjs` fetches and normalizes the open upstream sources (BSB CC0, KJV PD, OpenBible CC-BY 4.0, Nave's PD) into gitignored `pipeline/cache/`, and `pipeline/distill_pack.mjs` supports Context Guard re-grading, strictly permissive non-NC stripping (`--strip-nc`), and from-scratch open-source pack synthesis (`--from-sources`):
 
 ```bash
-# Re-verify shipped pack invariants & SHA-256 identity ($0)
+# Verify canonical data/urim-bundle.urim.br invariants & SHA-256 identity ($0)
 bun pipeline/verify_pack.mjs
+
+# Unpack raw UTF-8 corpus.tsv + diff-friendly search-pack.json into pipeline/work/
+bun pipeline/build_bundle.mjs --unpack
+
+# Fetch & normalize open upstream sources into gitignored pipeline/cache/
+bun pipeline/fetch_sources.mjs --normalize
+
+# Strip CC-BY-NC-SA 4.0 sparse tables (sp/bi) for strictly permissive deployments
+bun pipeline/distill_pack.mjs --strip-nc
+
+# Synthesize a 100% open/non-NC base pack from fetched sources (or re-grade Context Guard)
+bun pipeline/distill_pack.mjs --from-sources --judge=cached
 
 # Re-grade uncached verses with Gemini Decisions API v2 (~$0.29 full canon)
 GEMINI_API_KEY=... bun pipeline/distill_pack.mjs --judge=gemini
@@ -595,49 +610,65 @@ On servers that have a GPU dense encoder (such as `Harrier-OSS-v1-0.6B`), combin
 
 <!-- source: pipeline/README.md -->
 
-# Distillation & Verification Pipeline (`pipeline/`)
+# Distillation, Provenance & Bundle Pipeline (`pipeline/`)
 
 `urim-search` runs with **zero machine learning at runtime** by distilling linguistic, topical, sparse-expansion, and speaker-context knowledge offline into `SearchPackV3` (`1.45 MB` brotli-11).
 
-This folder ships the verification harness, bundle packager, judge prompts, systematic OOV lexicon, and Context Guard re-grading runner for `data/search-pack.json.br` and `data/urim-bundle.urim.{br,gz}`.
-
-> **Scope note:** `pipeline/distill_pack.mjs` operates on a base `SearchPackV3` (defaulting to `data/search-pack.json.br`) to reproduce and re-quantize the full-canon 9,552-verse Context Guard (`cg`) pass, run the Holdout-V2 Jaccard leak check, and verify the cross-translation Hebrew *kûn* (`H3559`) bridge. The base OpenBible/Nave's/SPLADE++ ingestion tables are already materialized in `data/search-pack.json.br`; the exact judge prompts (`pipeline/prompts/*.txt`) and 294-concept OOV lexicon (`pipeline/oov_lexicon.json`) are checked in verbatim for full auditability.
+### Single-Source Data Architecture
+- **Committed in git:** Only the single canonical lossless archive [`data/urim-bundle.urim.br`](../data/urim-bundle.urim.br) (`3.10 MiB` — pre-aligned verbatim BSB CC0 + KJV PD + `SearchPackV3`) plus [`data/checksums.sha256`](../data/checksums.sha256).
+- **Generated on demand (gitignored):**
+  - `data/urim-bundle.urim.gz`, `data/search-pack.json.br`, and `packages/js/{urim_wasm.wasm,urim-bundle.urim.gz,search-pack.json.br}` — derived cleanly via `mise run sync` (and uploaded on GitHub Releases & npm).
+  - `pipeline/work/{corpus.tsv,search-pack.json,bundle-header.json}` — plain UTF-8 unpacked on demand via `mise run data:unpack` (`~40 ms`).
+  - `pipeline/cache/{raw,normalized}/` — raw third-party upstream downloads fetched on demand via `mise run pipeline:fetch` (never committed to git).
 
 ## Inputs (`pipeline/sources.json`)
 
 | Source | License | Role |
 |---|---|---|
 | Berean Standard Bible (BSB) | CC0 1.0 (Public Domain) | Primary modern English text (31,086 verses) |
-| King James Version (1769) | Public Domain | Archaic phrasing recall channel (`CHAN_KJV`) |
+| King James Version (1769, Gutenberg #10) | Public Domain | Archaic phrasing recall channel (`CHAN_KJV`) |
 | OpenBible.info Topics & Cross-References | CC-BY 4.0 | Topical anchors (`pack.topics`) & Echo xrefs (`pack.xr`) |
-| Nave's Topical Bible (1896) | Public Domain | Classical topical headwords |
+| Nave's Topical Bible (1896, CCEL) | Public Domain | Classical topical headwords |
 | Systematic OOV Concept Lexicon (`oov_lexicon.json`) | MIT | 294 post-biblical & systematic-theology concept mappings |
-| Offline sparse teacher (`naver/splade-v3`) | CC-BY-NC-SA 4.0 | Stem-aligned sparse unigrams (`pack.sp`) & pairs (`pack.bi`); see `THIRD_PARTY_NOTICES.md` for commercial/non-NC notes |
+| Offline sparse teacher (`naver/splade-v3`, optional) | CC-BY-NC-SA 4.0 | Stem-aligned sparse unigrams (`pack.sp`) & pairs (`pack.bi`); strip via `mise run pack:strip-nc` for strictly permissive provenance |
 
 ## Commands
 
 ```bash
-# 1. Verify shipped pack alignment, Context Guard coverage, and SHA-256 identity
+# 1. Verify canonical data/urim-bundle.urim.br, Context Guard coverage & derived parity
 bun pipeline/verify_pack.mjs
 
-# 2. Dry-run Context Guard cache status & Holdout-V2 zero-leakage shield
-bun pipeline/distill_pack.mjs --judge=cached --dry-run
+# 2. Unpack canonical bundle to raw UTF-8 TSV + diff-friendly JSON in pipeline/work/
+bun pipeline/build_bundle.mjs --unpack
 
-# 3. Re-grade full-canon quoted speech with Gemini Decisions API v2 (~$0.29 total)
+# 3. Derive gitignored data/urim-bundle.urim.gz & data/search-pack.json.br (incremental)
+bun pipeline/build_bundle.mjs --derive
+
+# 4. Fetch & normalize all open upstream inputs into gitignored pipeline/cache/
+bun pipeline/fetch_sources.mjs --normalize
+bun pipeline/fetch_sources.mjs --verify
+
+# 5. Strip CC-BY-NC-SA 4.0 sparse tables (sp/bi) for strictly permissive deployments
+bun pipeline/distill_pack.mjs --strip-nc
+
+# 6. Synthesize a 100% open/non-NC base SearchPackV3 from fetched sources + oov_lexicon.json
+bun pipeline/distill_pack.mjs --from-sources --judge=cached
+
+# 7. Re-grade full-canon quoted speech with Gemini Decisions API v2 (~$0.29 total)
 GEMINI_API_KEY=... bun pipeline/distill_pack.mjs --judge=gemini
 
-# 4. Or re-grade 100% locally with any OpenAI-compatible server (Ollama, vLLM, llama.cpp)
+# 8. Or re-grade 100% locally with any OpenAI-compatible server (Ollama, vLLM, llama.cpp)
 OPENAI_BASE_URL=http://127.0.0.1:11434/v1 OPENAI_MODEL=qwen2.5:14b \
   bun pipeline/distill_pack.mjs --judge=openai-compat
 
-# 5. Repackage pre-aligned URIM1 bundle (.br + .gz) & SHA-256 checksums
-bun pipeline/build_bundle.mjs --corpus path/to/bsb_kjv.tsv --pack pipeline/work/search-pack.distilled.json
+# 9. Repackage pre-aligned URIM1 bundle (defaults to canonical corpus/pack when omitted)
+bun pipeline/build_bundle.mjs --pack pipeline/work/search-pack.distilled.json --out-dir pipeline/work/out
 ```
 
 ## Exact Judge Prompts
 
 All distillation prompts are checked in verbatim under `pipeline/prompts/`:
-- [`context_guard.txt`](./prompts/context_guard.txt) — Full-canon 9,552 quoted-speech verse grading (`badSpeaker` + `trapRisk`)
+- [`context_guard.txt`](./prompts/context_guard.txt) — Full-canon quoted-speech verse grading (`badSpeaker` + `trapRisk`)
 - [`topic_denoise.txt`](./prompts/topic_denoise.txt) — Leak-checked, anchor-preserving H1 OpenBible topic denoising specification
 - [`oov_bridge.txt`](./prompts/oov_bridge.txt) — Modern & theological English OOV concept bridging specification
 

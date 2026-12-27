@@ -31,13 +31,25 @@ The Bible is a **fixed, finite canon (`31,086` verses)**. Unlike web search over
 
 ---
 
-## Reproducing Context Guard & Auditing Packs (Gemini Decisions API v2 or Local LLMs)
+## Reproducing, Stripping NC Tables & Auditing Packs
 
-`pipeline/distill_pack.mjs` reproduces the full-canon Context Guard (`cg`) pass and leak-shield checks on top of a base `SearchPackV3` using pluggable judge backends (the exact prompts for topic denoising and OOV bridging plus `oov_lexicon.json` are checked in under `pipeline/`):
+`pipeline/fetch_sources.mjs` fetches and normalizes the open upstream sources (BSB CC0, KJV PD, OpenBible CC-BY 4.0, Nave's PD) into gitignored `pipeline/cache/`, and `pipeline/distill_pack.mjs` supports Context Guard re-grading, strictly permissive non-NC stripping (`--strip-nc`), and from-scratch open-source pack synthesis (`--from-sources`):
 
 ```bash
-# Re-verify shipped pack invariants & SHA-256 identity ($0)
+# Verify canonical data/urim-bundle.urim.br invariants & SHA-256 identity ($0)
 bun pipeline/verify_pack.mjs
+
+# Unpack raw UTF-8 corpus.tsv + diff-friendly search-pack.json into pipeline/work/
+bun pipeline/build_bundle.mjs --unpack
+
+# Fetch & normalize open upstream sources into gitignored pipeline/cache/
+bun pipeline/fetch_sources.mjs --normalize
+
+# Strip CC-BY-NC-SA 4.0 sparse tables (sp/bi) for strictly permissive deployments
+bun pipeline/distill_pack.mjs --strip-nc
+
+# Synthesize a 100% open/non-NC base pack from fetched sources (or re-grade Context Guard)
+bun pipeline/distill_pack.mjs --from-sources --judge=cached
 
 # Re-grade uncached verses with Gemini Decisions API v2 (~$0.29 full canon)
 GEMINI_API_KEY=... bun pipeline/distill_pack.mjs --judge=gemini

@@ -7,7 +7,7 @@
  *   4. 56 golden parity vectors (`bench/golden-vectors.json`) + WASM latency check
  *   5. Native Python `urim_search` C-FFI parity check against WASM
  *   6. Standalone `urim` CLI & stdio MCP server smoke test (`info`, `query`, `explain`, `mcp`)
- *   7. Agent discovery manifests (`llms.txt`, `llms-full.txt`, `SKILL.md`, `.well-known/agent-skills/index.json`, `AGENTS.md`, `server.json`)
+ *   7. Agent discovery manifests (`llms.txt`, `llms-full.txt`, `SKILL.md`, `AGENTS.md`, `server.json`)
  *   8. Hygiene checks (zero API keys, 40-char pinned GitHub Actions)
  */
 
@@ -45,7 +45,7 @@ run("cargo", ["test", "--workspace"], {
 });
 console.log("  OK: Rust workspace clippy (-D warnings) + tests passed (0 deps, forbid(unsafe_code))");
 
-console.log("[2/8] Zero-drift mirror & manifest version verification...");
+console.log("[2/8] Zero-drift mirror, canonical data & manifest version verification...");
 const cargoVer = fs.readFileSync(path.join(ROOT, "Cargo.toml"), "utf8").match(/version\s*=\s*"([^"]+)"/)[1];
 const jsVer = JSON.parse(fs.readFileSync(path.join(ROOT, "packages/js/package.json"), "utf8")).version;
 const pyVer = fs.readFileSync(path.join(ROOT, "packages/python/pyproject.toml"), "utf8").match(/^version\s*=\s*"([^"]+)"/m)[1];
@@ -55,6 +55,18 @@ assert.equal(jsVer, cargoVer, "JS version mismatch");
 assert.equal(pyVer, cargoVer, "Python version mismatch");
 assert.equal(bloodRootVer, cargoVer, "package.blood version mismatch");
 assert.equal(bloodCabiVer, cargoVer, "blood/cabi/package.blood version mismatch");
+const trackedSet = new Set(run("git", ["ls-files", "-z"]).split("\0").filter(Boolean));
+const forbiddenTracked = [
+  "data/urim-bundle.urim.gz",
+  "data/search-pack.json.br",
+  "packages/js/urim_wasm.wasm",
+  "packages/js/urim-bundle.urim.gz",
+  "packages/js/search-pack.json.br",
+];
+for (const rel of forbiddenTracked) {
+  assert.ok(!trackedSet.has(rel), `Derived artifact must remain gitignored (not tracked): ${rel}`);
+}
+run("bun", ["pipeline/verify_pack.mjs"]);
 const mirrors = [
   ["target/wasm32-unknown-unknown/release/urim_wasm.wasm", "packages/js/urim_wasm.wasm"],
   ["data/urim-bundle.urim.gz", "packages/js/urim-bundle.urim.gz"],
@@ -71,7 +83,7 @@ if (process.platform !== "win32") {
   const wasmMode = fs.statSync(path.join(ROOT, "packages/js/urim_wasm.wasm")).mode;
   assert.equal(wasmMode & 0o111, 0, "packages/js/urim_wasm.wasm must not have executable permission bits");
 }
-console.log(`  OK: All ${mirrors.length} mirrors & 5 package manifests synced at v${cargoVer}`);
+console.log(`  OK: Canonical bundle verified, ${forbiddenTracked.length} derived artifacts gitignored, ${mirrors.length} mirrors & 5 manifests synced at v${cargoVer}`);
 
 console.log("[3/8] JS/TS WASM package end-to-end verification...");
 const { createSearch } = await import(path.join(ROOT, "packages/js/index.js"));
@@ -169,15 +181,12 @@ const mcpInfo = JSON.parse(mcpRaw[4].result.contents[0].text);
 assert.equal(mcpInfo.verseCount, 31086);
 console.log("  OK: urim CLI (info, query, explain) + stdio MCP (4 tools, 2 resources) passed");
 
-console.log("[7/8] Agent discovery files (llms.txt, llms-full.txt, SKILL.md, index.json, AGENTS.md, server.json)...");
-for (const reqFile of ["llms.txt", "llms-full.txt", "AGENTS.md", "server.json", "skills/urim-search/SKILL.md", ".well-known/agent-skills/index.json"]) {
+console.log("[7/8] Agent discovery files (llms.txt, llms-full.txt, SKILL.md, AGENTS.md, server.json)...");
+for (const reqFile of ["llms.txt", "llms-full.txt", "AGENTS.md", "server.json", "skills/urim-search/SKILL.md"]) {
   assert.ok(fs.existsSync(path.join(ROOT, reqFile)), `Missing agent file: ${reqFile}`);
 }
-const skillIdx = JSON.parse(fs.readFileSync(path.join(ROOT, ".well-known/agent-skills/index.json"), "utf8"));
-const expectedDigest = `sha256:${sha256(path.join(ROOT, "skills/urim-search/SKILL.md"))}`;
-assert.equal(skillIdx.skills[0].digest, expectedDigest, "SKILL.md digest drift in .well-known/agent-skills/index.json");
 assert.equal(JSON.parse(fs.readFileSync(path.join(ROOT, "server.json"), "utf8")).version, cargoVer);
-console.log("  OK: Agent discovery manifests & SKILL.md SHA-256 verified");
+console.log("  OK: Agent discovery manifests verified");
 
 console.log("[8/8] Supply-chain, secret & crates.io README hygiene check...");
 const wfDir = path.join(ROOT, ".github/workflows");

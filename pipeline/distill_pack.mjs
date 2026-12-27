@@ -1,16 +1,20 @@
 #!/usr/bin/env bun
 /**
- * Pluggable `SearchPackV3` Context Guard re-distillation & leak-audit runner (`urim-search`).
+ * Pluggable `SearchPackV3` distillation, non-NC stripping & leak-audit runner (`urim-search`).
  *
- * Operates on a base `SearchPackV3` (`--base-pack`, default `data/search-pack.json.br`) and:
- *   - Re-grades full-canon quoted-speech Context Guard (`cg`) across all 66 books (zero cherry-picking)
- *   - Audits multi-word pack topics against `bench/holdout-v2.json` via the Jaccard >= 0.50 leak shield
- *   - Verifies the cross-translation Hebrew kûn (H3559) verb bridge in `pack.syn`
+ * Modes:
+ *   1. Default (Context Guard re-grading + leak audit on canonical pack):
+ *        bun pipeline/distill_pack.mjs --judge=cached --dry-run
+ *        GEMINI_API_KEY=... bun pipeline/distill_pack.mjs --judge=gemini
+ *        OPENAI_BASE_URL=http://127.0.0.1:11434/v1 bun pipeline/distill_pack.mjs --judge=openai-compat
  *
- * Supports three judge backends:
- *   --judge=cached         Rebuild deterministically from cached JSON grades in `pipeline/cache/` (zero API calls, $0)
- *   --judge=gemini         Grade uncached verses via Google Gemini Decisions API v2 (`GEMINI_API_KEY`)
- *   --judge=openai-compat  Grade via any local/self-hosted OpenAI-compatible LLM (`OPENAI_BASE_URL`, e.g., Ollama/vLLM/Llama)
+ *   2. Strictly permissive / non-NC strip (removes `naver/splade-v3` CC-BY-NC-SA 4.0 `sp` & `bi`):
+ *        bun pipeline/distill_pack.mjs --strip-nc [--out pipeline/work/search-pack.non-nc.json]
+ *
+ *   3. From-scratch open-source base pack synthesis (uses fetched open inputs in
+ *      `pipeline/cache/normalized/` produced by `bun pipeline/fetch_sources.mjs --normalize`
+ *      plus `pipeline/oov_lexicon.json`; zero reliance on prebuilt `SearchPackV3` or NC models):
+ *        bun pipeline/distill_pack.mjs --from-sources [--judge=cached|gemini|openai-compat]
  */
 
 import crypto from "node:crypto";
@@ -20,17 +24,29 @@ import zlib from "node:zlib";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 const CACHE_DIR = path.join(ROOT, "pipeline/cache");
+const NORM_DIR = path.join(CACHE_DIR, "normalized");
 
 function argVal(flag, fallback = null) {
   const idx = process.argv.indexOf(flag);
   return idx >= 0 && idx + 1 < process.argv.length ? process.argv[idx + 1] : fallback;
 }
 
+function hasFlag(flag) {
+  return process.argv.includes(flag);
+}
+
 const judgeMode = argVal("--judge", "cached");
-const basePackPath = argVal("--base-pack", path.join(ROOT, "data/search-pack.json.br"));
-const bundlePath = argVal("--bundle", path.join(ROOT, "data/urim-bundle.urim.br"));
-const outPath = argVal("--out", path.join(ROOT, "pipeline/work/search-pack.distilled.json"));
-const dryRun = process.argv.includes("--dry-run");
+const basePackArg = argVal("--base-pack", null);
+const bundlePath = path.resolve(ROOT, argVal("--bundle", path.join(ROOT, "data/urim-bundle.urim.br")));
+const stripNc = hasFlag("--strip-nc");
+const fromSources = hasFlag("--from-sources");
+const dryRun = hasFlag("--dry-run");
+const defaultOut = stripNc
+  ? path.join(ROOT, "pipeline/work/search-pack.non-nc.json")
+  : fromSources
+    ? path.join(ROOT, "pipeline/work/search-pack.from-sources.json")
+    : path.join(ROOT, "pipeline/work/search-pack.distilled.json");
+const outPath = path.resolve(ROOT, argVal("--out", defaultOut));
 
 const STOP = new Set([
   "a","an","the","and","or","but","in","on","at","to","for","of","with","by","from","is","are","was","were",
@@ -73,23 +89,195 @@ function isLeakedTopic(topic, protectedSets) {
   return false;
 }
 
-function readCompressedUtf8(filePath) {
+function readCompressedBuf(filePath) {
   const raw = fs.readFileSync(filePath);
-  if (filePath.endsWith(".br")) return zlib.brotliDecompressSync(raw).toString("utf8");
-  if (filePath.endsWith(".gz")) return zlib.gunzipSync(raw).toString("utf8");
-  return raw.toString("utf8");
+  if (filePath.endsWith(".br")) return zlib.brotliDecompressSync(raw);
+  if (filePath.endsWith(".gz")) return zlib.gunzipSync(raw);
+  return raw;
 }
 
-function parseBundleCorpus(bundleUtf8) {
-  const nl1 = bundleUtf8.indexOf("\n");
-  const nl2 = bundleUtf8.indexOf("\n", nl1 + 1);
-  const header = JSON.parse(bundleUtf8.slice(nl1 + 1, nl2));
-  const bodyBuf = Buffer.from(bundleUtf8.slice(nl2 + 1), "utf8");
-  const corpusTsv = bodyBuf.subarray(0, header.corpusBytes).toString("utf8");
-  return corpusTsv.split(/\r?\n/).filter(Boolean).map((line) => {
-    const [ref, bsb = "", kjv = ""] = line.split("\t");
-    return { ref, bsb, kjv };
-  });
+function parseBundle(bundleBuf) {
+  const nl1 = bundleBuf.indexOf(0x0a);
+  const nl2 = bundleBuf.indexOf(0x0a, nl1 + 1);
+  const header = JSON.parse(bundleBuf.subarray(nl1 + 1, nl2).toString("utf8"));
+  const corpusStart = nl2 + 1;
+  const corpusEnd = corpusStart + header.corpusBytes;
+  const corpusTsv = bundleBuf.subarray(corpusStart, corpusEnd).toString("utf8");
+  const packUtf8 = bundleBuf.subarray(corpusEnd + 1, corpusEnd + 1 + header.packBytes).toString("utf8");
+  const verses = corpusTsv
+    .split(/\r?\n/)
+    .filter(Boolean)
+    .map((line) => {
+      const [ref, bsb = "", kjv = ""] = line.split("\t");
+      return { ref, bsb, kjv };
+    });
+  return { header, verses, pack: JSON.parse(packUtf8) };
+}
+
+function loadNormalizedTsv(tsvPath) {
+  return fs
+    .readFileSync(tsvPath, "utf8")
+    .split(/\r?\n/)
+    .filter(Boolean)
+    .map((line) => {
+      const [ref, bsb = "", kjv = ""] = line.split("\t");
+      return { ref, bsb, kjv };
+    });
+}
+
+function synthesizeBasePackFromSources(protectedSets, oovLexicon) {
+  const corpusPath = path.join(NORM_DIR, "bsb_kjv.tsv");
+  const obTopicsPath = path.join(NORM_DIR, "openbible_topics.json");
+  const obXrefsPath = path.join(NORM_DIR, "openbible_xrefs.json");
+  const navesPath = path.join(NORM_DIR, "naves_topics.json");
+  for (const req of [corpusPath, obTopicsPath, obXrefsPath, navesPath]) {
+    if (!fs.existsSync(req)) {
+      throw new Error(
+        `Missing normalized source ${path.relative(ROOT, req)}. Run: bun pipeline/fetch_sources.mjs --normalize`
+      );
+    }
+  }
+
+  const verses = loadNormalizedTsv(corpusPath);
+  const n = verses.length;
+  const refToIdx = new Map();
+  for (let i = 0; i < n; i++) refToIdx.set(verses[i].ref, i);
+
+  const obTopics = JSON.parse(fs.readFileSync(obTopicsPath, "utf8"));
+  const obXrefs = JSON.parse(fs.readFileSync(obXrefsPath, "utf8"));
+  const navesTopics = JSON.parse(fs.readFileSync(navesPath, "utf8"));
+
+  // 1. Cross-reference graph (`xr`: `[src_idx, [dst_idx, w, ...]]`) + in-degree centrality for `pop` / `prom`
+  const xrefIn = new Float64Array(n);
+  const xr = [];
+  for (const [fromRef, edges] of Object.entries(obXrefs)) {
+    const src = refToIdx.get(fromRef);
+    if (src === undefined) continue;
+    const postings = [];
+    for (const [toRef, votes] of edges) {
+      const dst = refToIdx.get(toRef);
+      if (dst === undefined || dst === src) continue;
+      xrefIn[dst] += Math.log1p(votes);
+      if (votes >= 25) {
+        const w = Math.max(20, Math.min(255, Math.round(Math.min(1, Math.log1p(votes) / Math.log1p(250)) * 255)));
+        postings.push(dst, w);
+      }
+    }
+    if (postings.length > 0) xr.push([src, postings]);
+  }
+
+  // 2. Leak-checked OpenBible + Nave's topical postings (`topics`: `[label, [idx, w, ...]]`) + topic salience
+  const topicSalience = new Float64Array(n);
+  const topics = [];
+  const seenLabels = new Set();
+  let leakedSkipped = 0;
+
+  for (const [label, entries] of Object.entries(obTopics)) {
+    if (isLeakedTopic(label, protectedSets)) {
+      leakedSkipped++;
+      continue;
+    }
+    const maxScore = entries[0]?.[1] || 1;
+    const postings = [];
+    for (const [ref, score] of entries.slice(0, 12)) {
+      const idx = refToIdx.get(ref);
+      if (idx === undefined) continue;
+      const w = Math.max(30, Math.min(255, Math.round((Math.log1p(score) / Math.log1p(maxScore)) * 255)));
+      postings.push(idx, w);
+      topicSalience[idx] += Math.log1p(score);
+    }
+    if (postings.length > 0) {
+      topics.push([label, postings]);
+      seenLabels.add(label);
+    }
+  }
+
+  for (const [label, refs] of Object.entries(navesTopics)) {
+    if (seenLabels.has(label) || isLeakedTopic(label, protectedSets)) continue;
+    const postings = [];
+    for (const ref of refs.slice(0, 10)) {
+      const idx = refToIdx.get(ref);
+      if (idx === undefined) continue;
+      postings.push(idx, 120);
+    }
+    if (postings.length > 0) {
+      topics.push([label, postings]);
+      seenLabels.add(label);
+    }
+  }
+
+  // 3. Deterministic lexical-overlap OOV bootstrap from `pipeline/oov_lexicon.json`
+  const inverted = new Map();
+  for (let i = 0; i < n; i++) {
+    const words = contentSet(`${verses[i].bsb} ${verses[i].kjv}`);
+    for (const w of words) {
+      let arr = inverted.get(w);
+      if (!arr) {
+        arr = [];
+        inverted.set(w, arr);
+      }
+      arr.push(i);
+    }
+  }
+  for (const { term, expansion } of oovLexicon.concepts) {
+    const label = term.toLowerCase().trim();
+    if (seenLabels.has(label) || isLeakedTopic(label, protectedSets)) continue;
+    const qTerms = [...contentSet(expansion)];
+    const scores = new Map();
+    for (const qt of qTerms) {
+      const postings = inverted.get(qt);
+      if (!postings || postings.length > 5000) continue;
+      const idf = Math.log(1 + n / (1 + postings.length));
+      for (const idx of postings) {
+        scores.set(idx, (scores.get(idx) || 0) + idf);
+      }
+    }
+    const ranked = [...scores.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5);
+    if (ranked.length === 0) continue;
+    const topScore = ranked[0][1] || 1;
+    const postings = [];
+    for (const [idx, sc] of ranked) {
+      postings.push(idx, Math.max(60, Math.min(240, Math.round((sc / topScore) * 220))));
+    }
+    topics.push([label, postings]);
+    seenLabels.add(label);
+  }
+
+  // 4. Quantize `pop` (0..255) and `prom` (0..5)
+  const rawSal = new Float64Array(n);
+  let maxSal = 1e-9;
+  for (let i = 0; i < n; i++) {
+    rawSal[i] = Math.log1p(xrefIn[i] * 0.5 + topicSalience[i]);
+    if (rawSal[i] > maxSal) maxSal = rawSal[i];
+  }
+  const popBytes = Buffer.alloc(n);
+  const promBytes = Buffer.alloc(n);
+  for (let i = 0; i < n; i++) {
+    const norm = rawSal[i] / maxSal;
+    popBytes[i] = Math.min(255, Math.round(norm * 255));
+    promBytes[i] = norm >= 0.85 ? 5 : norm >= 0.70 ? 4 : norm >= 0.55 ? 3 : norm >= 0.35 ? 2 : norm >= 0.15 ? 1 : 0;
+  }
+
+  const pack = {
+    v: 3,
+    n,
+    pop: popBytes.toString("base64"),
+    prom: promBytes.toString("base64"),
+    cg: Buffer.alloc(n).toString("base64"),
+    syn: [
+      ["establish", "establishes", "established", "determine", "determines", "direct", "directs", "order", "orders", "step", "steps"],
+    ],
+    gold: [],
+    topics,
+    core: [],
+    sp: [],
+    bi: [],
+    xr,
+  };
+  console.log(
+    `Synthesized open-source base SearchPackV3: n=${n}, topics=${topics.length} (${leakedSkipped} leak-blocked), xr=${xr.length}, sp=0, bi=0 (100% non-NC)`
+  );
+  return { verses, pack };
 }
 
 async function gradeContextGuardBatch(batch, verses) {
@@ -176,10 +364,44 @@ async function gradeContextGuardBatch(batch, verses) {
   throw new Error(`Unsupported judge mode: ${judgeMode}`);
 }
 
-const verses = parseBundleCorpus(readCompressedUtf8(bundlePath));
-const pack = JSON.parse(readCompressedUtf8(basePackPath));
 const protectedSets = loadProtectedSets();
 const oovLexicon = JSON.parse(fs.readFileSync(path.join(ROOT, "pipeline/oov_lexicon.json"), "utf8"));
+
+let verses;
+let pack;
+if (fromSources) {
+  ({ verses, pack } = synthesizeBasePackFromSources(protectedSets, oovLexicon));
+} else {
+  const parsedBundle = parseBundle(readCompressedBuf(bundlePath));
+  verses = parsedBundle.verses;
+  pack = basePackArg
+    ? JSON.parse(readCompressedBuf(path.resolve(ROOT, basePackArg)).toString("utf8"))
+    : parsedBundle.pack;
+}
+
+if (stripNc) {
+  const spCount = Array.isArray(pack.sp) ? pack.sp.length : 0;
+  const biCount = Array.isArray(pack.bi) ? pack.bi.length : 0;
+  const beforeBytes = Buffer.byteLength(JSON.stringify(pack), "utf8");
+  pack.sp = [];
+  pack.bi = [];
+  const outText = JSON.stringify(pack);
+  const afterBytes = Buffer.byteLength(outText, "utf8");
+  const hash = crypto.createHash("sha256").update(outText).digest("hex");
+  if (!dryRun) {
+    fs.mkdirSync(path.dirname(outPath), { recursive: true });
+    fs.writeFileSync(outPath, outText, "utf8");
+  }
+  console.log(`Stripped CC-BY-NC-SA 4.0 sparse tables (sp=${spCount}, bi=${biCount}) for strictly permissive provenance:`);
+  console.log(`  raw size : ${(beforeBytes / 1024).toFixed(1)} KB -> ${(afterBytes / 1024).toFixed(1)} KB (-${(((beforeBytes - afterBytes) / beforeBytes) * 100).toFixed(1)}%)`);
+  console.log(`  output   : ${dryRun ? "(dry-run)" : path.relative(ROOT, outPath)} (sha256=${hash.slice(0, 12)})`);
+  if (!dryRun) {
+    console.log(
+      `  next     : bun pipeline/build_bundle.mjs --pack ${path.relative(ROOT, outPath)} --out-dir pipeline/work/non-nc`
+    );
+  }
+  process.exit(0);
+}
 
 const quoteRe = /["“”‘’]/;
 const quotedIndices = [];
@@ -192,7 +414,7 @@ const cgCachePath = path.join(CACHE_DIR, "full_canon_cg.json");
 const cgGrades = fs.existsSync(cgCachePath) ? JSON.parse(fs.readFileSync(cgCachePath, "utf8")) : {};
 const uncached = quotedIndices.filter((i) => !cgGrades[verses[i].ref]);
 
-console.log(`urim-search distillation pipeline (judge=${judgeMode}, dryRun=${dryRun}):`);
+console.log(`urim-search distillation pipeline (mode=${fromSources ? "from-sources" : "base-pack"}, judge=${judgeMode}, dryRun=${dryRun}):`);
 console.log(`  verses:          ${verses.length}`);
 console.log(`  quoted speech:   ${quotedIndices.length} across all 66 books (${Object.keys(cgGrades).length} cached, ${uncached.length} uncached)`);
 console.log(`  oov lexicon:     ${oovLexicon.concepts.length} systematic concepts`);
@@ -203,7 +425,7 @@ if (dryRun) {
   for (const [label] of pack.topics || []) {
     if (isLeakedTopic(label, protectedSets)) blockedTopics++;
   }
-  console.log(`  dry-run check:   ${blockedTopics} multi-word pack topics flagged by leak shield (existing base pack).`);
+  console.log(`  dry-run check:   ${blockedTopics} multi-word pack topics flagged by leak shield.`);
   process.exit(0);
 }
 
@@ -246,4 +468,4 @@ fs.mkdirSync(path.dirname(outPath), { recursive: true });
 const outText = JSON.stringify(pack);
 fs.writeFileSync(outPath, outText, "utf8");
 const hash = crypto.createHash("sha256").update(outText).digest("hex");
-console.log(`Wrote ${outPath} (${(outText.length / 1024).toFixed(1)} KB, sha256=${hash.slice(0, 12)})`);
+console.log(`Wrote ${path.relative(ROOT, outPath)} (${(outText.length / 1024).toFixed(1)} KB, sha256=${hash.slice(0, 12)})`);

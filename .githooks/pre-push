@@ -6,5 +6,5 @@ if [[ "${SKIP_PREPUSH:-0}" == "1" ]]; then
   exit 0
 fi
 
-echo "[pre-push] Running urim-search verification (mise run check && mise run pack:verify)..."
-mise run check ::: pack:verify
+echo "[pre-push] Running urim-search verification (mise run check)..."
+mise run check

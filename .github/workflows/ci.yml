@@ -36,7 +36,7 @@ jobs:
       - name: Build WASM, FFI, CLI & verify zero-drift sync
         run: |
           bun scripts/sync.mjs
-          git diff --exit-code packages/js/urim-bundle.urim.gz packages/js/search-pack.json.br packages/js/LICENSE packages/python/LICENSE packages/js/THIRD_PARTY_NOTICES.md packages/python/THIRD_PARTY_NOTICES.md
+          git diff --exit-code packages/js/LICENSE packages/python/LICENSE packages/js/THIRD_PARTY_NOTICES.md packages/python/THIRD_PARTY_NOTICES.md llms-full.txt
 
       - name: Run full verification & benchmark parity suite
         run: |

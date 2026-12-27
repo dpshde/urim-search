@@ -59,7 +59,12 @@ jobs:
       - name: Package data, WASM & npm release tarball
         run: |
           mkdir -p dist-common
-          cp data/search-pack.json.br data/urim-bundle.urim.br data/urim-bundle.urim.gz data/checksums.sha256 packages/js/urim_wasm.wasm dist-common/
+          cp data/search-pack.json.br data/urim-bundle.urim.br data/urim-bundle.urim.gz packages/js/urim_wasm.wasm dist-common/
+          (
+            cd dist-common
+            sha256sum urim-bundle.urim.br urim-bundle.urim.gz search-pack.json.br urim_wasm.wasm
+            grep '^#' ../data/checksums.sha256 || true
+          ) > dist-common/checksums.sha256
           (cd packages/js && npm pack --pack-destination ../../dist-common)
 
       - name: Upload common release assets
@@ -183,9 +188,16 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Download derived urim-bundle.urim.gz from verified build
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: urim-common-assets
+          path: dist-common
+
       - name: Build urim-ffi cdylib & universal platform wheel
         shell: bash
         run: |
+          cp dist-common/urim-bundle.urim.gz data/urim-bundle.urim.gz
           SYSROOT="$(rustc --print sysroot)"
           HOST_HOME="${USERPROFILE:-$HOME}"
           WORK_DIR="$PWD"

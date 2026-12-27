@@ -24,16 +24,16 @@ GEN.1.2	Now the earth was formless and void...	And the earth was without form, a
 4. Following one `\n` separator are exact `packBytes` UTF-8 bytes of the canonical `SearchPackV3` JSON.
 5. Loaders MUST verify `parsed_verses.len() == header.verseCount == pack.n` and reject mismatched bundles loudly.
 
-### Shipped Compressed Sizes (`31,086` verses)
-- `data/urim-bundle.urim.br` (Brotli-11): **`3,176.1 KiB`** (`3.10 MiB`)
-- `data/urim-bundle.urim.gz` (Gzip-9, universal browser `DecompressionStream("gzip")` + Python stdlib `gzip`): **`4,157.0 KiB`** (`4.06 MiB`)
-- Raw uncompressed `urim-bundle.urim`: `13,239.2 KiB` (`13,556,893` bytes; `data/checksums.sha256`)
+### Canonical & Derived Sizes (`31,086` verses)
+- `data/urim-bundle.urim.br` (Brotli-11, **sole committed canonical data file in git**): **`3,176.1 KiB`** (`3.10 MiB`)
+- `data/urim-bundle.urim.gz` (Gzip-9, derived via `mise run data:derive` & published on GitHub Releases / npm / PyPI for universal browser `DecompressionStream("gzip")` + Python stdlib `gzip`): **`~4,157–4,172 KiB`** (`~4.06 MiB`, byte-identical decompressed)
+- Raw uncompressed `urim-bundle.urim` (unpacked on demand into gitignored `pipeline/work/` via `mise run data:unpack`): `13,239.2 KiB` (`13,556,893` bytes; `data/checksums.sha256`)
 
 ---
 
-## 2. `SearchPackV3` (`data/search-pack.json.br`)
+## 2. `SearchPackV3` (`search-pack.json.br`)
 
-For hosts that already ship their own canonical BSB/KJV text (e.g., Interleaf, `route.bible`), `data/search-pack.json.br` (`1,455.0 KB` Brotli-11) stores only the distilled search signals keyed to canonical verse indices `0..31085`.
+For hosts that already ship their own canonical BSB/KJV text (e.g., Interleaf, `route.bible`), `search-pack.json.br` (`1,455.0 KiB` Brotli-11, derived deterministically from `data/urim-bundle.urim.br` via `mise run data:derive` and published on GitHub Releases & npm as `urim-search/pack`) stores only the distilled search signals keyed to canonical verse indices `0..31085`.
 
 | Field | Type | Description |
 |---|---|---|
@@ -44,11 +44,11 @@ For hosts that already ship their own canonical BSB/KJV text (e.g., Interleaf, `
 | `cg` | base64 (`n` bytes, optional) | **Context Guard:** bit 0 = `badSpeaker` flag, bits 1–7 = quantized `trapRisk` (`0..127`) |
 | `syn` | `string[][]` (optional) | Synonym groups merged with engine defaults (includes cross-translation Hebrew/Greek verb bridges) |
 | `gold` | `[idx, "terms"][]` | High-precision canonical anchor annotations |
-| `topics` | `[label, idx, w, ...][]` | Demand-denoised OpenBible topics & systematic OOV concept postings (`w` in `0..255`) |
+| `topics` | `[label, [idx, w, ...]][]` | Demand-denoised OpenBible topics & systematic OOV concept postings (`w` in `0..255`) |
 | `core` | `[idx, "topics", "questions"][]` | Distilled pastoral question & topic templates |
-| `sp` | `[stem, idx, w, ...][]` | Offline stem-aligned `SPLADE++` sparse unigram postings (`w` in `0..255`) |
-| `bi` | `["a b", idx, w, ...][]` | Offline unordered window-2 concept pair postings |
-| `xr` | `[src_idx, dst_idx, w, ...][]` | Typed Echo cross-reference propagation edges |
+| `sp` | `[stem, [idx, w, ...]][]` | Offline stem-aligned `SPLADE++` sparse unigram postings (`w` in `0..255`) |
+| `bi` | `["a b", [idx, w, ...]][]` | Offline unordered window-2 concept pair postings |
+| `xr` | `[src_idx, [dst_idx, w, ...]][]` | Typed Echo cross-reference propagation edges |
 
 ### Alignment Guarantee
 `ScriptureSearchEngine` maps each verse's canonical `REF` (`GEN.1.1`..`REV.22.21`) onto canonical canon order internally (`corpus_idx`), so even if a bring-your-own-corpus host loads books or shards out of order, positional `SearchPackV3` indices remain aligned as long as the same `n` canonical verses are present.

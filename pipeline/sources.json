@@ -1,19 +1,26 @@
 {
   "schema": "urim-sources-v1",
-  "licenseSummary": "Code: MIT. Verbatim Scripture & classical/topical inputs: CC0 1.0 (BSB), Public Domain (KJV, Nave's, Heidelberg 1563), CC-BY 4.0 (OpenBible.info topics & cross-references). Offline sparse teacher for prebuilt pack.sp/pack.bi: naver/splade-v3 (CC-BY-NC-SA-4.0; see THIRD_PARTY_NOTICES.md).",
+  "licenseSummary": "Code: MIT. Verbatim Scripture & classical/topical inputs: CC0 1.0 (BSB), Public Domain (KJV, Nave's, Heidelberg 1563), CC-BY 4.0 (OpenBible.info topics & cross-references). Offline sparse teacher for prebuilt pack.sp/pack.bi: naver/splade-v3 (CC-BY-NC-SA-4.0; strippable via `mise run pack:strip-nc`; see THIRD_PARTY_NOTICES.md).",
   "sources": [
     {
       "id": "bsb",
       "name": "Berean Standard Bible (BSB)",
       "license": "CC0-1.0 (Public Domain, effective 2023-04-30)",
       "url": "https://berean.bible/downloads.htm",
+      "downloadUrl": "https://bereanbible.com/bsb.txt",
+      "cacheFile": "bsb.txt",
+      "mutable": false,
+      "attribution": "The Holy Bible, Berean Standard Bible, BSB (CC0 1.0 Public Domain, https://berean.bible).",
       "role": "Primary modern English verbatim corpus (31,086 canonical rows) for BM25F, phrase matching, and offline distillation."
     },
     {
       "id": "kjv",
-      "name": "King James Version (1769 Oxford Standard Text)",
+      "name": "King James Version (1769 Oxford Standard Text, Project Gutenberg #10)",
       "license": "Public Domain",
       "url": "https://www.gutenberg.org/ebooks/10",
+      "downloadUrl": "https://www.gutenberg.org/cache/epub/10/pg10.txt",
+      "cacheFile": "kjv-pg10.txt",
+      "mutable": false,
       "role": "Secondary archaic English verbatim corpus powering the corpus-intrinsic KJV-diff recall channel (CHAN_KJV)."
     },
     {
@@ -21,6 +28,9 @@
       "name": "OpenBible.info Topical Bible",
       "license": "CC-BY-4.0",
       "url": "https://www.openbible.info/topics/",
+      "downloadUrl": "https://a.openbible.info/data/topic-scores.zip",
+      "cacheFile": "openbible-topic-scores.zip",
+      "mutable": true,
       "attribution": "OpenBible.info (CC-BY 4.0, https://creativecommons.org/licenses/by/4.0/)",
       "role": "Demand-denoised, anchor-preserving topical verse postings (`pack.topics`)."
     },
@@ -29,21 +39,30 @@
       "name": "OpenBible.info Cross-References",
       "license": "CC-BY-4.0",
       "url": "https://www.openbible.info/labs/cross-references/",
+      "downloadUrl": "https://a.openbible.info/data/cross-references.zip",
+      "cacheFile": "openbible-cross-references.zip",
+      "mutable": true,
       "attribution": "OpenBible.info (CC-BY 4.0, https://creativecommons.org/licenses/by/4.0/)",
       "role": "Typed Echo cross-reference propagation edges (`pack.xr`)."
     },
     {
       "id": "naves-topical",
-      "name": "Nave's Topical Bible (1896)",
+      "name": "Nave's Topical Bible (1896, CCEL)",
       "license": "Public Domain",
-      "url": "https://www.ccel.org/ccel/nave/topical.html",
+      "url": "https://www.ccel.org/ccel/nave/bible.html",
+      "downloadUrl": "https://ccel.org/ccel/n/nave/bible/cache/bible.txt",
+      "cacheFile": "naves-topical.txt",
+      "mutable": false,
       "role": "Classical biblical topic headwords distilled into `SearchPackV3`."
     },
     {
       "id": "splade-v3",
-      "name": "naver/splade-v3 (offline sparse teacher)",
-      "license": "CC-BY-NC-SA-4.0 / Apache-2.0 (check upstream model card before commercial re-distillation; replaceable with Apache-2.0 sparse teachers)",
+      "name": "naver/splade-v3 (optional offline sparse teacher)",
+      "license": "CC-BY-NC-SA-4.0 (optional; strip via `mise run pack:strip-nc` or replace with an Apache-2.0 sparse teacher for strictly permissive provenance)",
       "url": "https://huggingface.co/naver/splade-v3",
+      "downloadUrl": null,
+      "cacheFile": null,
+      "mutable": false,
       "role": "Offline stem-aligned sparse term expansion quantized into `pack.sp` & `pack.bi` (zero runtime ML)."
     }
   ]

@@ -1,11 +1,13 @@
 #!/usr/bin/env bun
 /**
  * Single zero-drift sync script for `urim-search`:
- *   1. Builds release `urim-wasm`, `urim-ffi`, and `urim-cli`.
- *   2. Copies `urim_wasm.wasm`, `urim-bundle.urim.gz`, `search-pack.json.br`,
+ *   1. Derives gitignored `data/urim-bundle.urim.gz` and `data/search-pack.json.br`
+ *      from the single committed canonical `data/urim-bundle.urim.br`.
+ *   2. Builds release `urim-wasm`, `urim-ffi`, and `urim-cli`.
+ *   3. Syncs `urim_wasm.wasm`, `urim-bundle.urim.gz`, `search-pack.json.br` (gitignored),
  *      `LICENSE`, and `THIRD_PARTY_NOTICES.md` into `packages/js` and `packages/python`.
- *   3. Verifies lockstep version alignment across Cargo.toml, packages/js/package.json,
- *      and packages/python/pyproject.toml.
+ *   4. Regenerates `llms-full.txt`.
+ *   5. Verifies lockstep version alignment across all package manifests.
  */
 
 import crypto from "node:crypto";
@@ -34,11 +36,14 @@ const verMatch = cargoToml.match(/\[workspace\.package\][\s\S]*?version\s*=\s*"(
 if (!verMatch) throw new Error("Could not parse workspace version from Cargo.toml");
 const version = verMatch[1];
 
-// 1. Build native + WASM artifacts
+// 1. Derive gitignored .urim.gz and search-pack.json.br from canonical data/urim-bundle.urim.br
+run("bun", ["pipeline/build_bundle.mjs", "--derive"]);
+
+// 2. Build native + WASM artifacts
 run("cargo", ["build", "--release", "--target", "wasm32-unknown-unknown", "-p", "urim-wasm"]);
 run("cargo", ["build", "--release", "-p", "urim-ffi", "-p", "urim-cli"]);
 
-// 2. Sync mirrors into packages/js and packages/python
+// 3. Sync derived build outputs & legal notices into packages/js and packages/python
 const wasmSrc = path.join(ROOT, "target/wasm32-unknown-unknown/release/urim_wasm.wasm");
 const bundleGz = path.join(ROOT, "data/urim-bundle.urim.gz");
 const packBr = path.join(ROOT, "data/search-pack.json.br");
@@ -53,7 +58,7 @@ copyFile(path.join(ROOT, "THIRD_PARTY_NOTICES.md"), path.join(ROOT, "packages/js
 copyFile(path.join(ROOT, "LICENSE"), path.join(ROOT, "packages/python/LICENSE"));
 copyFile(path.join(ROOT, "THIRD_PARTY_NOTICES.md"), path.join(ROOT, "packages/python/THIRD_PARTY_NOTICES.md"));
 
-// 3. Generate llms-full.txt & .well-known/agent-skills/index.json (zero-drift agent discovery)
+// 4. Generate llms-full.txt (zero-drift single-read agent documentation)
 const llmsSections = [
   "README.md",
   "docs/architecture.md",
@@ -72,30 +77,7 @@ const llmsFull =
   "\n";
 fs.writeFileSync(path.join(ROOT, "llms-full.txt"), llmsFull, "utf8");
 
-const skillPath = path.join(ROOT, "skills/urim-search/SKILL.md");
-const skillSha = sha256File(skillPath);
-const wellKnownDir = path.join(ROOT, ".well-known/agent-skills");
-fs.mkdirSync(wellKnownDir, { recursive: true });
-const agentSkillsIndex = {
-  $schema: "https://schemas.agentskills.io/discovery/0.2.0/schema.json",
-  skills: [
-    {
-      name: "urim-search",
-      type: "skill-md",
-      description:
-        "Integrate, query, debug (explain), and extend urim-search — an offline, portable, zero-ML deterministic Scripture search engine across Rust, WASM/JS, Python, C-FFI, Blood, CLI, and offline stdio MCP.",
-      url: "/skills/urim-search/SKILL.md",
-      digest: `sha256:${skillSha}`,
-    },
-  ],
-};
-fs.writeFileSync(
-  path.join(wellKnownDir, "index.json"),
-  JSON.stringify(agentSkillsIndex, null, 2) + "\n",
-  "utf8"
-);
-
-// 4. Assert lockstep version across all package manifests
+// 5. Assert lockstep version across all package manifests
 const jsPkg = JSON.parse(fs.readFileSync(path.join(ROOT, "packages/js/package.json"), "utf8"));
 const pyToml = fs.readFileSync(path.join(ROOT, "packages/python/pyproject.toml"), "utf8");
 const pyVer = (pyToml.match(/^version\s*=\s*"([^"]+)"/m) || [])[1];
@@ -117,4 +99,4 @@ console.log(`Synced urim-search v${version}:`);
 console.log(`  urim_wasm.wasm      : ${(fs.statSync(wasmSrc).size / 1024).toFixed(1)} KB (sha256=${sha256File(wasmSrc).slice(0, 12)})`);
 console.log(`  urim-bundle.urim.gz : ${(fs.statSync(bundleGz).size / 1024).toFixed(1)} KB (sha256=${sha256File(bundleGz).slice(0, 12)})`);
 console.log(`  search-pack.json.br : ${(fs.statSync(packBr).size / 1024).toFixed(1)} KB (sha256=${sha256File(packBr).slice(0, 12)})`);
-console.log(`  llms-full.txt       : ${(llmsFull.length / 1024).toFixed(1)} KB | SKILL.md sha256=${skillSha.slice(0, 12)}`);
+console.log(`  llms-full.txt       : ${(llmsFull.length / 1024).toFixed(1)} KB`);

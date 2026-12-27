@@ -16,7 +16,6 @@ Urim Search is a single-source `#![forbid(unsafe_code)]`, zero-dependency Rust e
 
 - [Full Single-Read Documentation (llms-full.txt)](./llms-full.txt): Complete README + architecture, wire format, distillation, benchmarks, and integration guides concatenated in one plain-text Markdown file
 - [Agent Skill (SKILL.md)](./skills/urim-search/SKILL.md): Ready-to-install skill for integrating, querying, debugging (`explain`), and extending `urim-search`
-- [Agent Skills Discovery Index (.well-known/agent-skills/index.json)](./.well-known/agent-skills/index.json): Machine-readable `agentskills.io/discovery/0.2.0` manifest with SHA-256 digest
 - [Agent Engineering Guide (AGENTS.md)](./AGENTS.md): Single-source, zero-drift, Blood parity, and leak-free benchmark invariants
 - [MCP Server Manifest (server.json)](./server.json): Local offline stdio MCP server (`urim mcp`) exposing `urim_search`, `urim_explain`, `urim_info`, and `urim_books`
 
@@ -31,7 +30,7 @@ Urim Search is a single-source `#![forbid(unsafe_code)]`, zero-dependency Rust e
 
 ## Artifacts, Pipeline & Benchmarks
 
-- [Prebuilt Open Artifacts & Checksums](./data/checksums.sha256): `search-pack.json.br` (`1.45 MB`), `urim-bundle.urim.br` (`3.18 MB`), `urim-bundle.urim.gz` (`4.16 MB`)
-- [Reproducible Pipeline](./pipeline/README.md): [sources.json](./pipeline/sources.json), [oov_lexicon.json](./pipeline/oov_lexicon.json), [distill_pack.mjs](./pipeline/distill_pack.mjs), [build_bundle.mjs](./pipeline/build_bundle.mjs), [verify_pack.mjs](./pipeline/verify_pack.mjs)
+- [Canonical Artifact & Checksums](./data/checksums.sha256): single committed `urim-bundle.urim.br` (`3.10 MiB`), with `search-pack.json.br` (`1.45 MB`) and `urim-bundle.urim.gz` (`4.06 MiB`) derived via `mise run data:derive` & uploaded on GitHub Releases
+- [Reproducible Pipeline](./pipeline/README.md): [sources.json](./pipeline/sources.json), [fetch_sources.mjs](./pipeline/fetch_sources.mjs), [oov_lexicon.json](./pipeline/oov_lexicon.json), [distill_pack.mjs](./pipeline/distill_pack.mjs), [build_bundle.mjs](./pipeline/build_bundle.mjs), [verify_pack.mjs](./pipeline/verify_pack.mjs)
 - [Leak-Free Evaluation Suite](./bench/README.md): [golden-vectors.json](./bench/golden-vectors.json) (56 vectors), [holdout-v2.json](./bench/holdout-v2.json) (150 virgin queries), [eval_holdout_v2.mjs](./bench/eval_holdout_v2.mjs), [eval_baselines.py](./bench/eval_baselines.py)
 - [License & Third-Party Provenance](./THIRD_PARTY_NOTICES.md): MIT code; CC0 BSB, Public Domain KJV & Nave's, CC-BY 4.0 OpenBible topics/xrefs

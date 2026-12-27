@@ -146,7 +146,10 @@ def build_wheel(lib_path: Path, bundle_path: Path, plat_tag: str, out_dir: Path,
             "Build it first with: cargo build --release -p urim-ffi"
         )
     if not bundle_path.is_file():
-        raise FileNotFoundError(f"URIM bundle not found: {bundle_path}")
+        raise FileNotFoundError(
+            f"URIM bundle not found: {bundle_path}\n"
+            "Derive it from data/urim-bundle.urim.br first with: mise run data:derive"
+        )
 
     version = read_pyproject_version()
     out_dir.mkdir(parents=True, exist_ok=True)

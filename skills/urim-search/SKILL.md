@@ -47,5 +47,5 @@ Always run `urim explain "<query>"` (or `urim.explain(query)`) before guessing w
 ## 4. Modifying Core or Rebuilding Packs
 
 1. Edit logic **only** in `crates/urim-search` (and mirror into `blood/lib` to maintain 56/56 Blood parity). Never duplicate ranking in JS or Python.
-2. Run `mise run sync && mise run check` to rebuild WASM/FFI/CLI, sync all mirrors + `llms-full.txt` + `.well-known/agent-skills/index.json` digests, and verify 56/56 golden parity.
+2. Run `mise run sync && mise run check` to derive `.urim.gz` / `search-pack.json.br`, rebuild WASM/FFI/CLI, sync mirrors + `llms-full.txt`, and verify 56/56 golden parity.
 3. Never tune against `bench/holdout-v2.json`. Measure changes on `bun bench/eval_holdout_v2.mjs` only after freezing structural fixes.

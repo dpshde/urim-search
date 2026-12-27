@@ -22,6 +22,13 @@ packages/python/urim_search/*.dll
 packages/python/urim_search/*.urim.gz
 packages/js/*.tgz
 
+# Derived data & WASM artifacts (regenerated from data/urim-bundle.urim.br + Rust via `mise run sync`)
+/data/urim-bundle.urim.gz
+/data/search-pack.json.br
+/packages/js/urim_wasm.wasm
+/packages/js/urim-bundle.urim.gz
+/packages/js/search-pack.json.br
+
 # Local pipeline caches & secrets (never commit!)
 pipeline/cache/
 pipeline/work/

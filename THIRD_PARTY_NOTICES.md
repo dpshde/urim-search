@@ -1,8 +1,8 @@
 # Third-Party Notices & Data Provenance
 
-`urim-search` source code (`crates/`, `packages/`, `pipeline/`, `bench/`, `scripts/`) is licensed under the **MIT License** ([LICENSE](./LICENSE)).
+`urim-search` source code (`crates/`, `packages/`, `pipeline/`, `bench/`, `scripts/`, `blood/`) is licensed under the **MIT License** ([LICENSE](./LICENSE)).
 
-The prebuilt search artifacts (`data/search-pack.json.br`, `data/urim-bundle.urim.br`, `data/urim-bundle.urim.gz`) are compiled strictly from openly redistributable, commercially usable public-domain, CC0, and CC-BY datasets:
+The prebuilt search artifacts (`data/search-pack.json.br`, `data/urim-bundle.urim.br`, `data/urim-bundle.urim.gz`) combine verbatim public-domain/CC0 Scripture texts, CC-BY 4.0 topical/cross-reference signals, and offline-distilled sparse expansion weights. Review section 5 below if you require strictly commercial / non-NC provenance.
 
 ## 1. Berean Standard Bible (BSB) — Public Domain (CC0 1.0)
 - **Source:** `https://berean.bible`
@@ -24,5 +24,8 @@ The prebuilt search artifacts (`data/search-pack.json.br`, `data/urim-bundle.uri
 - **Heidelberg Catechism (1563):** Public Domain (English translation used in `bench/holdout-v2.json` for zero-human-touch theological Q&A evaluation).
 - **Nave's Topical Bible (1896, Orville J. Nave):** Public Domain (topical headwords distilled into `SearchPackV3`).
 
-## 5. Offline Distillation Signals
-- `SearchPackV3` contains **zero** third-party copyrighted article text, commentary prose, or raw proprietary model dumps. Offline distillation produces only compact quantized weights (`u8` / `u16` postings, 1-byte/verse `cg` risk & speaker flags, and short biblical concept stems) derived from the open sources above and verifiable via `pipeline/`.
+## 5. Offline Sparse Teacher (`naver/splade-v3`) & Distillation Signals
+- **Source:** `naver/splade-v3` (`https://huggingface.co/naver/splade-v3`)
+- **Upstream Model License:** **CC-BY-NC-SA 4.0** (Non-Commercial, Share-Alike).
+- **Usage in `urim-search`:** Used strictly offline to generate the quantized stem-aligned sparse unigram (`pack.sp`) and window-2 pair (`pack.bi`) posting tables inside the shipped `SearchPackV3` (`data/search-pack.json.br` and `data/urim-bundle.urim.{br,gz}`). No model weights, copyrighted commentary prose, or third-party articles are bundled.
+- **Commercial / Non-NC Note:** Because `pack.sp` and `pack.bi` in the prebuilt v0.1 artifacts were distilled offline using `naver/splade-v3` (`CC-BY-NC-SA 4.0`), commercial deployments requiring purely permissive/CC-BY provenance should review that upstream license, strip `sp`/`bi` from `SearchPackV3`, or re-distill those fields with an Apache-2.0 sparse teacher.

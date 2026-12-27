@@ -10,10 +10,14 @@
 //!
 //! ## Quick Start (Self-Contained `URIM1` Bundle)
 //!
+//! Download and decompress `urim-bundle.urim.gz` (or `.urim.br`) from
+//! <https://github.com/dpshde/urim-search/releases>, or pass a canonical
+//! `REF\tBSB[\tKJV]` TSV to [`Engine::from_corpus_and_pack`].
+//!
 //! ```no_run
 //! use urim_search::{Engine, SearchOptions};
 //!
-//! let bundle_utf8 = std::fs::read_to_string("data/urim-bundle.urim")?;
+//! let bundle_utf8 = std::fs::read_to_string("urim-bundle.urim")?;
 //! let mut engine = Engine::from_bundle_str(&bundle_utf8)?;
 //! let res = engine.search("is it a sin to play the lottery", &SearchOptions::default());
 //! for hit in &res.results[..5.min(res.results.len())] {
@@ -235,6 +239,10 @@ impl Engine {
     pub fn verses(&self) -> &[CorpusVerse] {
         &self.corpus.verses
     }
+
+    pub(crate) fn into_corpus(self) -> CorpusIndex {
+        self.corpus
+    }
 }
 
 /// Shared stateful bridge used by `urim-wasm` and `urim-ffi` so ABI JSON handling stays single-source.
@@ -282,7 +290,11 @@ impl BridgeState {
     pub fn load_pack_json(&mut self, raw: &str) -> String {
         if raw.trim().is_empty() {
             self.pack = None;
-            self.engine = None;
+            if let Some(eng) = self.engine.take() {
+                if self.corpus.is_none() {
+                    self.corpus = Some(eng.into_corpus());
+                }
+            }
             return r#"{"ok":true,"v":0,"n":0}"#.to_string();
         }
         match parse_flat_search_pack_json(raw) {
@@ -290,7 +302,11 @@ impl BridgeState {
                 let v = pack.v as usize;
                 let n = pack.n;
                 self.pack = Some(pack);
-                self.engine = None;
+                if let Some(eng) = self.engine.take() {
+                    if self.corpus.is_none() {
+                        self.corpus = Some(eng.into_corpus());
+                    }
+                }
                 let mut out = String::with_capacity(48);
                 out.push_str("{\"ok\":true,\"v\":");
                 push_json_usize(&mut out, v);
@@ -304,33 +320,34 @@ impl BridgeState {
     }
 
     fn ensure_engine(&mut self) -> Result<&mut Engine, String> {
-        if self.engine.is_some() {
-            return Ok(self.engine.as_mut().unwrap());
+        if self.engine.is_none() {
+            let Some(corpus) = self.corpus.take() else {
+                return Err(
+                    "No bundle or corpus loaded (call loadBundle or loadCorpus first)".into(),
+                );
+            };
+            let pack_version = self.pack.as_ref().map(|p| p.v as usize).unwrap_or(0);
+            let inner = ScriptureSearchEngine::build_from_flat(&corpus.verses, self.pack.as_ref());
+            let scratch = SearchScratch::new(inner.doc_count(), inner.label_count());
+            let mut translations = vec!["BSB".to_string()];
+            if corpus
+                .verses
+                .iter()
+                .any(|v| v.translations.iter().any(|(tr, _)| tr.eq_ignore_ascii_case("KJV")))
+            {
+                translations.push("KJV".to_string());
+            }
+            self.engine = Some(Engine {
+                corpus,
+                inner,
+                scratch,
+                pack_version,
+                bundle_version: None,
+                pack_sha256: None,
+                translations,
+            });
         }
-        let Some(corpus) = self.corpus.take() else {
-            return Err("No bundle or corpus loaded (call loadBundle or loadCorpus first)".into());
-        };
-        let pack_version = self.pack.as_ref().map(|p| p.v as usize).unwrap_or(0);
-        let inner = ScriptureSearchEngine::build_from_flat(&corpus.verses, self.pack.as_ref());
-        let scratch = SearchScratch::new(inner.doc_count(), inner.label_count());
-        let mut translations = vec!["BSB".to_string()];
-        if corpus
-            .verses
-            .iter()
-            .any(|v| v.translations.iter().any(|(tr, _)| tr.eq_ignore_ascii_case("KJV")))
-        {
-            translations.push("KJV".to_string());
-        }
-        self.engine = Some(Engine {
-            corpus,
-            inner,
-            scratch,
-            pack_version,
-            bundle_version: None,
-            pack_sha256: None,
-            translations,
-        });
-        Ok(self.engine.as_mut().unwrap())
+        Ok(self.engine.as_mut().expect("engine initialized above"))
     }
 
     pub fn search_json(&mut self, req_json: &str) -> String {
@@ -421,9 +438,6 @@ mod integration_tests {
                    JOB.1.8\tHave you considered My servant Job? He is blameless and upright, innocent of evil.\n\
                    JOB.4.7\tConsider now, I plead: Who, being innocent, has ever perished?\n";
         let pack = r#"{"v":3,"n":3,"pop":"eNLT","cg":"AADT","topics":[["innocent",[1,180]]]}"#;
-        // Build valid URIM1 bundle
-        let pop_b64 = "eNLT"; // 3 bytes -> 4 base64 chars
-        let _ = pop_b64;
         let bundle = format!(
             "URIM1\n{{\"format\":\"urim-bundle-v1\",\"version\":\"0.1.0\",\"packVersion\":3,\"verseCount\":3,\"translations\":[\"BSB\",\"KJV\"],\"corpusBytes\":{},\"packBytes\":{},\"packSha256\":\"test\"}}\n{}\n{}",
             tsv.len(),
@@ -441,5 +455,35 @@ mod integration_tests {
         assert!(exp.evaluative_question);
         assert_eq!(exp.results[0].canonical_ref, "JOB.1.8");
         assert!(exp.to_json().contains("\"contextGuard\""));
+        // "perish" is in the global index (JOB.4.7) but NOT in JOB.1.8 — must not be falsely attributed to JOB.1.8!
+        assert!(
+            !exp.results[0].matched_in_pack_only.iter().any(|t| t == "perish"),
+            "JOB.1.8 should not claim pack match on 'perish': {:?}",
+            exp.results[0].matched_in_pack_only
+        );
+    }
+
+    #[test]
+    fn bridge_state_preserves_corpus_across_reload_pack() {
+        let mut st = BridgeState::new();
+        let tsv = "GEN.1.1\tIn the beginning God created the heavens and the earth.\n\
+                   JHN.3.16\tFor God so loved the world that He gave His one and only Son.\n";
+        assert!(st.load_corpus_tsv(tsv).contains("\"verseCount\":2"));
+        let first = st.search_json(r#"{"query":"created heavens","limit":2}"#);
+        assert!(first.contains("\"GEN.1.1\""), "first search failed: {first}");
+
+        // Loading a pack after searching must keep the previously loaded corpus intact
+        let pack = r#"{"v":3,"n":2,"pop":"eNA=","topics":[["salvation",[1,220]]]}"#;
+        assert!(st.load_pack_json(pack).contains("\"n\":2"));
+        let second = st.search_json(r#"{"query":"salvation","limit":2}"#);
+        assert!(second.contains("\"ok\":true"), "second search failed: {second}");
+        assert!(second.contains("\"JHN.3.16\""), "expected pack topic hit: {second}");
+    }
+
+    #[test]
+    fn urim_bundle_parser_rejects_malformed_inputs() {
+        assert!(parse_urim_bundle("NOTURIM\n{}\n").is_err());
+        assert!(parse_urim_bundle("URIM1\nnot-json\n").is_err());
+        assert!(parse_urim_bundle("URIM1\n{\"format\":\"urim-bundle-v1\",\"corpusBytes\":999,\"packBytes\":2}\nGEN.1.1\tHi\n{}").is_err());
     }
 }

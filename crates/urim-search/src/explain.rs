@@ -141,11 +141,14 @@ pub fn explain_search(
                     || (tr.stem.len() >= 3 && kjv_norm.contains(&pat_st)));
             let in_q = !norm_q.is_empty()
                 && (norm_q.contains(&pat_raw) || (tr.stem.len() >= 3 && norm_q.contains(&pat_st)));
+            let in_doc_pack = engine.doc_has_term(hit.idx, &tr.raw)
+                || (tr.stem != tr.raw && engine.doc_has_term(hit.idx, &tr.stem))
+                || tr.synonyms.iter().any(|syn| engine.doc_has_term(hit.idx, syn));
             if in_bsb {
                 matched_bsb.push(tr.raw.clone());
             } else if in_kjv {
                 matched_kjv.push(tr.raw.clone());
-            } else if in_q || tr.in_pack_index {
+            } else if in_q || in_doc_pack {
                 matched_pack.push(tr.raw.clone());
             }
         }

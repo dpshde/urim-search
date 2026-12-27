@@ -23,12 +23,14 @@
 
 ## ABBA-Interleaved Benchmark (`[measured]`, 56 Golden Queries × 4 Rounds)
 
-| Target | Binary Size | Cold Load | Latency p50 | Latency p95 | Peak Linear RAM |
+| Target | Binary Size | Startup / Load* | Latency p50 | Latency p95 | Peak Linear RAM |
 |---|---:|---:|---:|---:|---:|
-| **Blood WASM (`--opt 3 --lto thin`, ILGX)** | `507.7 KB` (0 imports) | **`6.3 ms`** | **`0.213 ms`** | **`0.621 ms`** | **`36.9 MB`** |
-| **Blood WASM (`--opt z --lto full`, ILGX)** | **`352.4 KB`** (0 imports) | **`4.2 ms`** | `0.270 ms` | `0.689 ms` | **`36.9 MB`** |
-| **Rust WASM (`packages/js/urim_wasm.wasm`, URIM1)** | `375.0 KB` | `314.2 ms` | `0.277 ms` | `0.800 ms` | — |
+| **Blood WASM (`--opt 3 --lto thin`, precompiled ILGX)** | `507.7 KB` (0 imports) | `6.3 ms` *(memcpy)* | **`0.213 ms`** | **`0.621 ms`** | **`36.9 MB`** |
+| **Blood WASM (`--opt z --lto full`, precompiled ILGX)** | **`352.4 KB`** (0 imports) | `4.2 ms` *(memcpy)* | `0.270 ms` | `0.689 ms` | **`36.9 MB`** |
+| **Rust WASM (`packages/js/urim_wasm.wasm`, URIM1)** | `375.0 KB` | `314.2 ms` *(gunzip+build)* | `0.277 ms` | `0.800 ms` | — |
 | **Blood Native ARM64 (`--opt 3 --lto full`, ILGX)** | Native CLI | — | **`0.184 ms` mean** | — | — |
+
+*\*Startup comparison caveat: Blood's `4.2–6.3 ms` measures WASM instantiation + `memcpy` of a pre-compiled `ILGX` snapshot already read from disk, whereas Rust's `314.2 ms` measures `createSearch()` end-to-end (disk read + `gunzip` + UTF-8/JSON parsing + full WAND index compilation from `URIM1`). Query latencies (`p50`/`p95`) are directly apples-to-apples over identical warmed engines.*
 
 ## Reproduce
 

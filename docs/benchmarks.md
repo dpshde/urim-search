@@ -13,7 +13,9 @@ Before publishing `urim-search` (`v10-Det`), we ran an adversarial generalizatio
 
 ---
 
-## 1. Zero-Touch `Holdout-V2` (150 Virgin Queries × 12 Un-Handicapped Strategies)
+## 1. Zero-Touch `Holdout-V2` (150 Virgin Queries × 9 Un-Handicapped Strategies)
+
+> **Reproducibility note:** `Holdout-V2` (`bench/holdout-v2.json`), `urim-search` WASM evaluation (`bun bench/eval_holdout_v2.mjs`), and the zero-dep `bm25_ref_bsb_kjv` baseline (`python3 bench/eval_baselines.py --models bm25`) are runnable directly from this repo. Neural GPU comparators and `gemini-decision-2` pooled Top-5 judge rows below were recorded from our upstream GPU evaluation harness on the same frozen corpus and `Holdout-V2` queries; external prediction JSON files can be scored locally via `bun bench/eval_holdout_v2.mjs --preds <file>`.
 
 | # | Strategy | Family | D2 NDCG@5 | D2 T1 (/3) | Good@1 | Trap@1 | Human T1 | Human T5 | Human MRR | HardTrap@1 | `urim` vs This (W/T/L) |
 |---:|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -42,7 +44,9 @@ Before publishing `urim-search` (`v10-Det`), we ran an adversarial generalizatio
 
 ---
 
-## 2. Un-Handicapped `Blind-280` (`N=255`) & `GQ-Blind-154` (`N=154`)
+## 2. Internal Suites: Un-Handicapped `Blind-280` (`N=255` scored) & `GQ-Blind-154` (`N=154`)
+
+*(Note: `Blind-280` and `GQ-Blind-154` are upstream internal evaluation suites not redistributed in `bench/` because they include third-party user/Q&A phrasing; `Holdout-V2` in Section 1 is the fully public, open-license evaluation suite shipped in this repository. `Blind-280` reports `N=255` after excluding 25 out-of-domain abstention queries evaluated separately via QPP-NQC AUROC.)*
 
 | Strategy | Blind-280 D2 NDCG@5 | Blind-280 Human T1 | Blind-280 Trap@1 | GQ-154 D2 NDCG@5 | GQ-154 Human T1 | GQ-154 Trap@1 |
 |---|---:|---:|---:|---:|---:|---:|
@@ -62,7 +66,7 @@ Before publishing `urim-search` (`v10-Det`), we ran an adversarial generalizatio
 
 | Target | Artifact Size | Cold Load | Query Latency (p50 / p95) | Runtime Deps |
 |---|---|---|---|---|
-| Native Rust CLI (`urim`) | `845 KB` bin + `3.18 MB` `.urim.br` | `213 ms` | **`0.147 ms` / `0.394 ms`** | 0 network, 0 ML |
-| JS/TS WASM (`packages/js`) | `375 KB` `.wasm` + `4.16 MB` `.urim.gz` | `~320 ms` | **`~0.50 ms` / `~0.92 ms`** | 0 npm deps |
+| Native Rust CLI (`urim`) | `4.0 MB` single-file bin (embedded `.urim.br`) | `213 ms` | **`0.147 ms` / `0.394 ms`** | 0 network, 0 ML |
+| JS/TS WASM (`packages/js`) | `375 KB` `.wasm` + `4.16 MB` `.urim.gz` | `~320 ms` | **`~0.30–0.50 ms` / `~0.92 ms`** | 0 npm deps |
 | Pack-only host (Interleaf / `route.bible`) | `1.45 MB` `search-pack.json.br` | `~180 ms` | **`0.15–0.50 ms`** | Shared corpus |
 | Python C-FFI (`packages/python`) | `586 KB` `.dylib` + `4.16 MB` `.urim.gz` | `~220 ms` | **`~0.20 ms`** | 0 PyPI deps |

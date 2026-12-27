@@ -1,7 +1,8 @@
 """Zero-dependency native Python bindings for `urim-search`.
 
-Loads `liburim_ffi` via Python's stdlib `ctypes` and decompresses the bundled
-pre-aligned `urim-bundle.urim.gz` via stdlib `gzip` (zero external Python deps).
+Loads `liburim_ffi` via Python's stdlib `ctypes` (isolated per-instance opaque
+`UrimEngine*` handles) and decompresses the bundled pre-aligned
+`urim-bundle.urim.gz` via stdlib `gzip` (zero external Python deps).
 """
 
 from __future__ import annotations
@@ -128,7 +129,7 @@ def _read_bundle_utf8(path: Path) -> str:
 
 
 class UrimSearch:
-    """Offline, zero-ML Scripture search engine backed by native Rust `liburim_ffi`."""
+    """Offline, zero-ML Scripture search engine backed by an isolated `UrimEngine*` handle."""
 
     def __init__(
         self,
@@ -138,31 +139,72 @@ class UrimSearch:
         autoload: bool = True,
     ) -> None:
         self._lib = ctypes.CDLL(str(_find_library(lib_path)))
+        self._handle: Optional[int] = None
+
         self._lib.urim_free_string.argtypes = [ctypes.c_void_p]
         self._lib.urim_free_string.restype = None
 
+        self._lib.urim_engine_new.argtypes = []
+        self._lib.urim_engine_new.restype = ctypes.c_void_p
+
+        self._lib.urim_engine_free.argtypes = [ctypes.c_void_p]
+        self._lib.urim_engine_free.restype = None
+
         for fn in (
-            "urim_load_bundle",
-            "urim_load_corpus",
-            "urim_load_pack",
-            "urim_search",
-            "urim_explain",
+            "urim_engine_load_bundle",
+            "urim_engine_load_corpus",
+            "urim_engine_load_pack",
+            "urim_engine_search",
+            "urim_engine_explain",
         ):
             f = getattr(self._lib, fn)
-            f.argtypes = [ctypes.c_char_p]
+            f.argtypes = [ctypes.c_void_p, ctypes.c_char_p]
             f.restype = ctypes.c_void_p
 
-        for fn in ("urim_info", "urim_books"):
-            f = getattr(self._lib, fn)
-            f.argtypes = []
-            f.restype = ctypes.c_void_p
+        self._lib.urim_engine_info.argtypes = [ctypes.c_void_p]
+        self._lib.urim_engine_info.restype = ctypes.c_void_p
+
+        self._lib.urim_books.argtypes = []
+        self._lib.urim_books.restype = ctypes.c_void_p
+
+        handle = self._lib.urim_engine_new()
+        if not handle:
+            raise RuntimeError("urim_engine_new returned NULL")
+        self._handle = handle
 
         if autoload:
-            bpath = _find_bundle(bundle_path)
-            self.load_bundle_text(_read_bundle_utf8(bpath))
+            try:
+                bpath = _find_bundle(bundle_path)
+                self.load_bundle_text(_read_bundle_utf8(bpath))
+            except Exception:
+                self.close()
+                raise
 
-    def _call0(self, name: str) -> Any:
-        ptr = getattr(self._lib, name)()
+    def close(self) -> None:
+        """Releases the underlying native `UrimEngine*` handle."""
+        handle = self._handle
+        if handle:
+            self._handle = None
+            self._lib.urim_engine_free(handle)
+
+    def __enter__(self) -> UrimSearch:
+        return self
+
+    def __exit__(self, *_exc: object) -> None:
+        self.close()
+
+    def __del__(self) -> None:
+        try:
+            self.close()
+        except Exception:
+            pass
+
+    def _require_handle(self) -> int:
+        if not self._handle:
+            raise RuntimeError("UrimSearch handle has been closed")
+        return self._handle
+
+    def _consume_cstr(self, name: str, ptr: int) -> Any:
         if not ptr:
             raise RuntimeError(f"{name} returned NULL")
         try:
@@ -171,30 +213,28 @@ class UrimSearch:
         finally:
             self._lib.urim_free_string(ptr)
 
-    def _call1(self, name: str, payload: str) -> Any:
-        ptr = getattr(self._lib, name)(payload.encode("utf-8"))
-        if not ptr:
-            raise RuntimeError(f"{name} returned NULL")
-        try:
-            raw = ctypes.cast(ptr, ctypes.c_char_p).value
-            return json.loads((raw or b"{}").decode("utf-8"))
-        finally:
-            self._lib.urim_free_string(ptr)
+    def _call_handle0(self, name: str) -> Any:
+        ptr = getattr(self._lib, name)(self._require_handle())
+        return self._consume_cstr(name, ptr)
+
+    def _call_handle1(self, name: str, payload: str) -> Any:
+        ptr = getattr(self._lib, name)(self._require_handle(), payload.encode("utf-8"))
+        return self._consume_cstr(name, ptr)
 
     def load_bundle_text(self, bundle_utf8: str) -> EngineInfo:
-        res = self._call1("urim_load_bundle", bundle_utf8)
+        res = self._call_handle1("urim_engine_load_bundle", bundle_utf8)
         if not res.get("ok"):
             raise RuntimeError(res.get("error", "Failed to load URIM bundle"))
         return res
 
     def load_corpus_tsv(self, tsv: str) -> dict[str, Any]:
-        res = self._call1("urim_load_corpus", tsv)
+        res = self._call_handle1("urim_engine_load_corpus", tsv)
         if not res.get("ok"):
             raise RuntimeError(res.get("error", "Failed to load corpus"))
         return res
 
     def load_pack_json(self, pack_json: str) -> dict[str, Any]:
-        res = self._call1("urim_load_pack", pack_json)
+        res = self._call_handle1("urim_engine_load_pack", pack_json)
         if not res.get("ok"):
             raise RuntimeError(res.get("error", "Failed to load pack"))
         return res
@@ -215,7 +255,7 @@ class UrimSearch:
                 "ignoreBookHint": ignore_book_hint,
             }
         )
-        return self._call1("urim_search", req)
+        return self._call_handle1("urim_engine_search", req)
 
     query = search
 
@@ -235,13 +275,14 @@ class UrimSearch:
                 "ignoreBookHint": ignore_book_hint,
             }
         )
-        return self._call1("urim_explain", req)
+        return self._call_handle1("urim_engine_explain", req)
 
     def info(self) -> EngineInfo:
-        return self._call0("urim_info")
+        return self._call_handle0("urim_engine_info")
 
     def books(self) -> list[dict[str, Any]]:
-        return self._call0("urim_books")
+        ptr = self._lib.urim_books()
+        return self._consume_cstr("urim_books", ptr)
 
 
 def create_search(

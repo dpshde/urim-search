@@ -1,6 +1,6 @@
 {
   "schema": "urim-sources-v1",
-  "licenseSummary": "Code: MIT. Bundled Bible texts & pack signals: CC0 1.0 (BSB), Public Domain (KJV, Nave's, Heidelberg 1563), CC-BY 4.0 (OpenBible.info topics & cross-references).",
+  "licenseSummary": "Code: MIT. Verbatim Scripture & classical/topical inputs: CC0 1.0 (BSB), Public Domain (KJV, Nave's, Heidelberg 1563), CC-BY 4.0 (OpenBible.info topics & cross-references). Offline sparse teacher for prebuilt pack.sp/pack.bi: naver/splade-v3 (CC-BY-NC-SA-4.0; see THIRD_PARTY_NOTICES.md).",
   "sources": [
     {
       "id": "bsb",

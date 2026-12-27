@@ -36,9 +36,19 @@ If your app already ships BSB/KJV verse rows (for example, Interleaf or `route.b
 ```ts
 import { createSearchFromPack } from "urim-search";
 
+// Node 20.6+ / Bun / Deno (resolves package subpath exports + node:zlib brotli)
 const urim = await createSearchFromPack({
   corpus: myCorpusTsv,
-  pack: new URL("urim-search/pack", import.meta.url),
+  pack: import.meta.resolve("urim-search/pack"),
+});
+```
+
+In browsers and Cloudflare Workers, serve `search-pack.json.br` with `Content-Encoding: br` (so `fetch()` decompresses it at the HTTP layer) and pass the URL or fetched `Response`:
+
+```ts
+const urim = await createSearchFromPack({
+  corpus: myCorpusTsv,
+  pack: await fetch("/assets/search-pack.json"),
 });
 ```
 

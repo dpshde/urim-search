@@ -12,16 +12,22 @@ pub extern "C" fn alloc(len: usize) -> *mut u8 {
     if len == 0 {
         return std::ptr::null_mut();
     }
-    let layout = Layout::from_size_align(len, 1).unwrap();
+    let Ok(layout) = Layout::from_size_align(len, 1) else {
+        return std::ptr::null_mut();
+    };
     unsafe { std_alloc(layout) }
 }
 
+/// # Safety
+/// `ptr` must have been allocated by `alloc(len)` or returned by a `urim_*` export with length `len`.
 #[unsafe(no_mangle)]
-pub extern "C" fn dealloc(ptr: *mut u8, len: usize) {
+pub unsafe extern "C" fn dealloc(ptr: *mut u8, len: usize) {
     if ptr.is_null() || len == 0 {
         return;
     }
-    let layout = Layout::from_size_align(len, 1).unwrap();
+    let Ok(layout) = Layout::from_size_align(len, 1) else {
+        return;
+    };
     unsafe { std_dealloc(ptr, layout) }
 }
 
@@ -30,7 +36,7 @@ pub extern "C" fn last_result_len() -> usize {
     LAST_LEN.with(Cell::get)
 }
 
-fn read_input(ptr: *const u8, len: usize) -> &'static str {
+unsafe fn read_input(ptr: *const u8, len: usize) -> &'static str {
     if ptr.is_null() || len == 0 {
         return "";
     }
@@ -48,37 +54,47 @@ fn write_output_owned(s: String) -> *mut u8 {
     Box::into_raw(boxed) as *mut u8
 }
 
+/// # Safety
+/// `ptr` must point to `len` readable UTF-8 bytes in WASM linear memory.
 #[unsafe(no_mangle)]
-pub extern "C" fn urim_load_bundle(ptr: *const u8, len: usize) -> *mut u8 {
-    let raw = read_input(ptr, len);
+pub unsafe extern "C" fn urim_load_bundle(ptr: *const u8, len: usize) -> *mut u8 {
+    let raw = unsafe { read_input(ptr, len) };
     let out = BRIDGE.with(|b| b.borrow_mut().load_bundle_json(raw));
     write_output_owned(out)
 }
 
+/// # Safety
+/// `ptr` must point to `len` readable UTF-8 bytes in WASM linear memory.
 #[unsafe(no_mangle)]
-pub extern "C" fn urim_load_corpus(ptr: *const u8, len: usize) -> *mut u8 {
-    let raw = read_input(ptr, len);
+pub unsafe extern "C" fn urim_load_corpus(ptr: *const u8, len: usize) -> *mut u8 {
+    let raw = unsafe { read_input(ptr, len) };
     let out = BRIDGE.with(|b| b.borrow_mut().load_corpus_tsv(raw));
     write_output_owned(out)
 }
 
+/// # Safety
+/// `ptr` must point to `len` readable UTF-8 bytes in WASM linear memory.
 #[unsafe(no_mangle)]
-pub extern "C" fn urim_load_pack(ptr: *const u8, len: usize) -> *mut u8 {
-    let raw = read_input(ptr, len);
+pub unsafe extern "C" fn urim_load_pack(ptr: *const u8, len: usize) -> *mut u8 {
+    let raw = unsafe { read_input(ptr, len) };
     let out = BRIDGE.with(|b| b.borrow_mut().load_pack_json(raw));
     write_output_owned(out)
 }
 
+/// # Safety
+/// `ptr` must point to `len` readable UTF-8 bytes in WASM linear memory.
 #[unsafe(no_mangle)]
-pub extern "C" fn urim_search(ptr: *const u8, len: usize) -> *mut u8 {
-    let raw = read_input(ptr, len);
+pub unsafe extern "C" fn urim_search(ptr: *const u8, len: usize) -> *mut u8 {
+    let raw = unsafe { read_input(ptr, len) };
     let out = BRIDGE.with(|b| b.borrow_mut().search_json(raw));
     write_output_owned(out)
 }
 
+/// # Safety
+/// `ptr` must point to `len` readable UTF-8 bytes in WASM linear memory.
 #[unsafe(no_mangle)]
-pub extern "C" fn urim_explain(ptr: *const u8, len: usize) -> *mut u8 {
-    let raw = read_input(ptr, len);
+pub unsafe extern "C" fn urim_explain(ptr: *const u8, len: usize) -> *mut u8 {
+    let raw = unsafe { read_input(ptr, len) };
     let out = BRIDGE.with(|b| b.borrow_mut().explain_json(raw));
     write_output_owned(out)
 }

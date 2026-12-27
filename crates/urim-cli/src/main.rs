@@ -57,7 +57,7 @@ impl Style {
         Self { color, interactive, measure }
     }
 
-    fn paint<'a>(&self, code: &'static str, text: &'a str) -> String {
+    fn paint(&self, code: &'static str, text: &str) -> String {
         if !self.color || text.is_empty() {
             text.to_string()
         } else {
@@ -482,8 +482,15 @@ fn main() {
     let mut show_help = false;
 
     let mut i = 0;
+    let mut after_double_dash = false;
     while i < args.len() {
+        if after_double_dash {
+            positional.push(args[i].clone());
+            i += 1;
+            continue;
+        }
         match args[i].as_str() {
+            "--" => after_double_dash = true,
             "-h" | "--help" => show_help = true,
             "-V" | "--version" => {
                 println!("urim {VERSION}");
@@ -526,7 +533,14 @@ fn main() {
                 i += 1;
                 if let Some(v) = args.get(i).and_then(|s| s.parse::<usize>().ok()) {
                     runs = v.max(1);
+                } else {
+                    eprintln!("Error: --runs requires a positive integer");
+                    process::exit(2);
                 }
+            }
+            other if other.starts_with('-') && other.len() > 1 => {
+                eprintln!("Error: unknown option '{other}' (pass '--' before queries starting with '-')");
+                process::exit(2);
             }
             other => positional.push(other.to_string()),
         }

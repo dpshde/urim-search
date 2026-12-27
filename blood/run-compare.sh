@@ -6,12 +6,12 @@ ROOT="$(cd "$BLOOD_DIR/.." && pwd)"
 
 if [[ -n "${BLOOD_BIN:-}" && -x "${BLOOD_BIN}" ]]; then
   BLOOD="$BLOOD_BIN"
-elif [[ -x "$ROOT/../interleaf-blood/.toolchain/blood-0.0.23/blood" ]]; then
-  BLOOD="$ROOT/../interleaf-blood/.toolchain/blood-0.0.23/blood"
+elif command -v blood >/dev/null 2>&1; then
+  BLOOD="$(command -v blood)"
 elif [[ -x "$HOME/.blood/bin/blood" ]]; then
   BLOOD="$HOME/.blood/bin/blood"
 else
-  echo "Error: Blood compiler not found (set BLOOD_BIN)." >&2
+  echo "Error: Blood compiler not found (install blood on PATH or set BLOOD_BIN)." >&2
   exit 1
 fi
 

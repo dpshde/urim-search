@@ -44,6 +44,7 @@ const bundleGz = path.join(ROOT, "data/urim-bundle.urim.gz");
 const packBr = path.join(ROOT, "data/search-pack.json.br");
 
 copyFile(wasmSrc, path.join(ROOT, "packages/js/urim_wasm.wasm"));
+fs.chmodSync(path.join(ROOT, "packages/js/urim_wasm.wasm"), 0o644);
 copyFile(bundleGz, path.join(ROOT, "packages/js/urim-bundle.urim.gz"));
 copyFile(packBr, path.join(ROOT, "packages/js/search-pack.json.br"));
 copyFile(path.join(ROOT, "LICENSE"), path.join(ROOT, "packages/js/LICENSE"));

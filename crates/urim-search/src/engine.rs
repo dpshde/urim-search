@@ -538,11 +538,9 @@ pub fn stem(word: &str) -> String {
     }
 
     let mut w: &str = word;
-    if w.ends_with("ness") && w.len() > 6 {
-        w = &w[..w.len() - 4];
-    } else if w.ends_with("ment") && w.len() > 6 {
-        w = &w[..w.len() - 4];
-    } else if w.ends_with("ings") && w.len() > 6 && !is_protected_word(w) {
+    if ((w.ends_with("ness") || w.ends_with("ment")) && w.len() > 6)
+        || (w.ends_with("ings") && w.len() > 6 && !is_protected_word(w))
+    {
         w = &w[..w.len() - 4];
     } else if w.ends_with("ing") && w.len() > 5 && !is_protected_word(w) {
         let base = &w[..w.len() - 3];
@@ -552,12 +550,7 @@ pub fn stem(word: &str) -> String {
         } else {
             base
         };
-    } else if w.ends_with("ied") && w.len() > 4 {
-        let mut s = String::with_capacity(w.len() - 2);
-        s.push_str(&w[..w.len() - 3]);
-        s.push('y');
-        return s;
-    } else if w.ends_with("ies") && w.len() > 4 {
+    } else if (w.ends_with("ied") || w.ends_with("ies")) && w.len() > 4 {
         let mut s = String::with_capacity(w.len() - 2);
         s.push_str(&w[..w.len() - 3]);
         s.push('y');
@@ -805,7 +798,7 @@ fn has_incompatible_abstract_suffix(raw: &str, cand: &str) -> bool {
 }
 
 fn is_who_what_query(raw: &str) -> bool {
-    let mut it = raw.trim_start().split_whitespace();
+    let mut it = raw.split_whitespace();
     let Some(first) = it.next() else { return false };
     let Some(second) = it.next() else { return false };
     let has_third = it.next().is_some();
@@ -898,7 +891,7 @@ fn resolve_book_name(
             continue;
         }
         let d = damerau_distance(clean, name, max_d);
-        if d <= max_d && best.map_or(true, |b| d < b.2) {
+        if d <= max_d && best.is_none_or(|b| d < b.2) {
             best = Some((codes, name, d));
         }
     }
@@ -1446,15 +1439,18 @@ fn decode_base64(input: &str) -> Vec<u8> {
     out
 }
 
+const MAX_PACK_JSON_DEPTH: usize = 128;
+
 struct PackCursor<'a> {
     src: &'a str,
     b: &'a [u8],
     pos: usize,
+    depth: usize,
 }
 
 impl<'a> PackCursor<'a> {
     fn new(src: &'a str) -> Self {
-        Self { src, b: src.as_bytes(), pos: 0 }
+        Self { src, b: src.as_bytes(), pos: 0, depth: 0 }
     }
     #[inline]
     fn skip_ws(&mut self) {
@@ -1474,6 +1470,51 @@ impl<'a> PackCursor<'a> {
         } else {
             Err(format!("Expected '{}' at {}", byte as char, self.pos))
         }
+    }
+    fn expect_lit(&mut self, lit: &[u8]) -> Result<(), String> {
+        if self.b[self.pos..].starts_with(lit) {
+            self.pos += lit.len();
+            Ok(())
+        } else {
+            Err(format!("Invalid JSON literal at {}", self.pos))
+        }
+    }
+    fn parse_hex4(&mut self) -> Result<u32, String> {
+        if self.pos + 4 > self.b.len() {
+            return Err("Truncated \\u escape".into());
+        }
+        let slice = &self.b[self.pos..self.pos + 4];
+        if !slice.iter().all(|b| b.is_ascii_hexdigit()) {
+            return Err("Invalid hex in \\u escape".into());
+        }
+        let code = u32::from_str_radix(&self.src[self.pos..self.pos + 4], 16)
+            .map_err(|_| "Invalid hex in \\u escape".to_string())?;
+        self.pos += 4;
+        Ok(code)
+    }
+    fn push_unicode_escape(&mut self, out: &mut String) -> Result<(), String> {
+        let code = self.parse_hex4()?;
+        if (0xD800..=0xDBFF).contains(&code)
+            && self.pos + 6 <= self.b.len()
+            && self.b[self.pos] == b'\\'
+            && self.b[self.pos + 1] == b'u'
+        {
+            let saved = self.pos;
+            self.pos += 2;
+            if let Ok(low) = self.parse_hex4() {
+                if (0xDC00..=0xDFFF).contains(&low) {
+                    let combined = 0x10000 + ((code - 0xD800) << 10) + (low - 0xDC00);
+                    if let Some(ch) = char::from_u32(combined) {
+                        out.push(ch);
+                    }
+                    return Ok(());
+                }
+            }
+            self.pos = saved;
+        } else if let Some(ch) = char::from_u32(code) {
+            out.push(ch);
+        }
+        Ok(())
     }
     fn parse_usize(&mut self) -> Result<usize, String> {
         self.skip_ws();
@@ -1543,16 +1584,11 @@ impl<'a> PackCursor<'a> {
                         b'n' => { out.push('\n'); self.pos += 1; }
                         b'r' => { out.push('\r'); self.pos += 1; }
                         b't' => { out.push('\t'); self.pos += 1; }
+                        b'b' => { out.push('\u{0008}'); self.pos += 1; }
+                        b'f' => { out.push('\u{000C}'); self.pos += 1; }
                         b'u' => {
                             self.pos += 1;
-                            if self.pos + 4 <= self.b.len() {
-                                if let Ok(code) = u32::from_str_radix(&self.src[self.pos..self.pos + 4], 16) {
-                                    if let Some(ch) = char::from_u32(code) {
-                                        out.push(ch);
-                                    }
-                                }
-                                self.pos += 4;
-                            }
+                            self.push_unicode_escape(&mut out)?;
                         }
                         _ => {
                             let ch = self.src[self.pos..].chars().next().unwrap();
@@ -1599,16 +1635,11 @@ impl<'a> PackCursor<'a> {
                         b'n' => { pool.push('\n'); self.pos += 1; }
                         b'r' => { pool.push('\r'); self.pos += 1; }
                         b't' => { pool.push('\t'); self.pos += 1; }
+                        b'b' => { pool.push('\u{0008}'); self.pos += 1; }
+                        b'f' => { pool.push('\u{000C}'); self.pos += 1; }
                         b'u' => {
                             self.pos += 1;
-                            if self.pos + 4 <= self.b.len() {
-                                if let Ok(code) = u32::from_str_radix(&self.src[self.pos..self.pos + 4], 16) {
-                                    if let Some(ch) = char::from_u32(code) {
-                                        pool.push(ch);
-                                    }
-                                }
-                                self.pos += 4;
-                            }
+                            self.push_unicode_escape(pool)?;
                         }
                         _ => {
                             let ch = self.src[self.pos..].chars().next().unwrap();
@@ -1669,40 +1700,64 @@ impl<'a> PackCursor<'a> {
         match self.peek() {
             Some(b'"') => { let _ = self.parse_string()?; Ok(()) }
             Some(b'[') => {
-                self.pos += 1;
-                self.skip_ws();
-                if self.peek() == Some(b']') { self.pos += 1; return Ok(()); }
-                loop {
-                    self.skip_val()?;
-                    self.skip_ws();
-                    match self.peek() {
-                        Some(b',') => self.pos += 1,
-                        Some(b']') => { self.pos += 1; return Ok(()); }
-                        _ => return Err(format!("Invalid array at {}", self.pos)),
-                    }
+                if self.depth >= MAX_PACK_JSON_DEPTH {
+                    return Err(format!("JSON nesting depth exceeds limit ({MAX_PACK_JSON_DEPTH})"));
                 }
+                self.depth += 1;
+                let res = self.skip_arr_inner();
+                self.depth -= 1;
+                res
             }
             Some(b'{') => {
-                self.pos += 1;
-                self.skip_ws();
-                if self.peek() == Some(b'}') { self.pos += 1; return Ok(()); }
-                loop {
-                    let _ = self.parse_string()?;
-                    self.expect(b':')?;
-                    self.skip_val()?;
-                    self.skip_ws();
-                    match self.peek() {
-                        Some(b',') => self.pos += 1,
-                        Some(b'}') => { self.pos += 1; return Ok(()); }
-                        _ => return Err(format!("Invalid object at {}", self.pos)),
-                    }
+                if self.depth >= MAX_PACK_JSON_DEPTH {
+                    return Err(format!("JSON nesting depth exceeds limit ({MAX_PACK_JSON_DEPTH})"));
                 }
+                self.depth += 1;
+                let res = self.skip_obj_inner();
+                self.depth -= 1;
+                res
             }
-            Some(b't') => { self.pos += 4; Ok(()) }
-            Some(b'f') => { self.pos += 5; Ok(()) }
-            Some(b'n') => { self.pos += 4; Ok(()) }
+            Some(b't') => self.expect_lit(b"true"),
+            Some(b'f') => self.expect_lit(b"false"),
+            Some(b'n') => self.expect_lit(b"null"),
             Some(b'-') | Some(b'0'..=b'9') => { let _ = self.parse_usize()?; Ok(()) }
             _ => Err(format!("Unexpected token at {}", self.pos)),
+        }
+    }
+    fn skip_arr_inner(&mut self) -> Result<(), String> {
+        self.pos += 1;
+        self.skip_ws();
+        if self.peek() == Some(b']') {
+            self.pos += 1;
+            return Ok(());
+        }
+        loop {
+            self.skip_val()?;
+            self.skip_ws();
+            match self.peek() {
+                Some(b',') => self.pos += 1,
+                Some(b']') => { self.pos += 1; return Ok(()); }
+                _ => return Err(format!("Invalid array at {}", self.pos)),
+            }
+        }
+    }
+    fn skip_obj_inner(&mut self) -> Result<(), String> {
+        self.pos += 1;
+        self.skip_ws();
+        if self.peek() == Some(b'}') {
+            self.pos += 1;
+            return Ok(());
+        }
+        loop {
+            let _ = self.parse_string()?;
+            self.expect(b':')?;
+            self.skip_val()?;
+            self.skip_ws();
+            match self.peek() {
+                Some(b',') => self.pos += 1,
+                Some(b'}') => { self.pos += 1; return Ok(()); }
+                _ => return Err(format!("Invalid object at {}", self.pos)),
+            }
         }
     }
 }
@@ -1946,7 +2001,7 @@ pub fn parse_search_pack_json(raw: &str) -> Result<SearchPack, String> {
             }
         }
     }
-    if !matches!(v, 1 | 2 | 3) || n == 0 || pop.is_empty() {
+    if !matches!(v, 1..=3) || n == 0 || pop.is_empty() {
         return Err(format!("Invalid search pack header (v={v}, n={n})"));
     }
     Ok(SearchPack { v, n, pop, prom, cg, syn, gold, topics, core, sp, bi, xr })
@@ -2194,7 +2249,7 @@ pub fn parse_flat_search_pack_json(raw: &str) -> Result<FlatSearchPack, String> 
             }
         }
     }
-    if !matches!(v, 1 | 2 | 3) || n == 0 || pop.is_empty() {
+    if !matches!(v, 1..=3) || n == 0 || pop.is_empty() {
         return Err(format!("Invalid search pack header (v={v}, n={n})"));
     }
     Ok(FlatSearchPack { v, n, pop, prom, cg, syn, str_pool, u16_pool, gold, topics, core, sp, bi, xr })
@@ -2641,7 +2696,7 @@ impl ScriptureSearchEngine {
             corpus_idx.sort_by_key(|&ci| sort_keys[ci]);
         }
 
-        let pack_aligned = pack.as_ref().map_or(false, |p| p.n == n && n > 0);
+        let pack_aligned = pack.as_ref().is_some_and(|p| p.n == n && n > 0);
         let has_prom = pack_aligned && pack.as_ref().and_then(|p| p.prom.as_ref()).is_some();
         let pop_weight: f64 = if has_prom { 0.42 } else { 0.55 };
 
@@ -3269,13 +3324,13 @@ impl ScriptureSearchEngine {
                     key.push(' ');
                     key.push_str(a);
                 }
-                if !sparse_pair_map.contains_key(&key) {
+                sparse_pair_map.entry(key).or_insert_with(|| {
                     let flat = p.u16_at(fo, fl);
                     let off = pair_pool.len() as u32;
                     let len = flat.len() as u32;
                     pair_pool.extend_from_slice(flat);
-                    sparse_pair_map.insert(key, (off, len));
-                }
+                    (off, len)
+                });
             }
 
             for &(src_idx, fo, fl) in &p.xr {
@@ -3481,8 +3536,8 @@ impl ScriptureSearchEngine {
                 }
             }
 
-            for c in 2..9usize {
-                if chan_buckets[c].is_empty() {
+            for (c, bucket) in chan_buckets.iter().enumerate().skip(2) {
+                if bucket.is_empty() {
                     continue;
                 }
                 dedup_gen = dedup_gen.wrapping_add(1);
@@ -3491,7 +3546,7 @@ impl ScriptureSearchEngine {
                     dedup_gen = 1;
                 }
                 dedup_ids.clear();
-                for &(idx, w) in &chan_buckets[c] {
+                for &(idx, w) in bucket {
                     let ui = idx as usize;
                     if dedup_mark[ui] != dedup_gen {
                         dedup_mark[ui] = dedup_gen;
@@ -3529,8 +3584,7 @@ impl ScriptureSearchEngine {
 
             sort_buf.clear();
             let mut max_sc: f32 = 0.0;
-            for j in 0..len {
-                let doc_idx = acc_ids[j];
+            for &doc_idx in acc_ids.iter().take(len) {
                 let idx = doc_idx as usize;
                 let b1 = acc_b1[idx];
                 let b2 = acc_b2[idx];
@@ -3757,6 +3811,22 @@ impl ScriptureSearchEngine {
     pub(crate) fn has_unified_term(&self, term: &str) -> bool {
         self.unified.contains_key(term)
     }
+    pub(crate) fn doc_has_term(&self, doc_idx: usize, term: &str) -> bool {
+        let Some(up) = self.unified.get(term) else {
+            return false;
+        };
+        if doc_idx >= self.docs.len() {
+            return false;
+        }
+        if up.dense_idx >= 0 {
+            let base = (up.dense_idx as usize) * self.docs.len();
+            return self.dense_packs_pool.get(base + doc_idx).copied().unwrap_or(0) != 0;
+        }
+        let start = up.pool_off as usize;
+        let end = start + up.pool_len as usize;
+        let target = doc_idx as u16;
+        self.postings_pool[start..end].iter().any(|e| e.id == target)
+    }
     pub(crate) fn explain_book_hint(&self, query: &str, ignore_book_hint: bool) -> BookHintResult {
         extract_book_hint(query, true, if ignore_book_hint { None } else { Some(&self.vocab_freq) })
     }
@@ -3856,6 +3926,7 @@ impl ScriptureSearchEngine {
         }
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn browse_book_or_chapter(
         &self,
         verses: &[CorpusVerse],
@@ -4071,15 +4142,18 @@ impl ScriptureSearchEngine {
             }
 
             snapped_words.push(raw_word.clone());
-            if raw_word.len() >= 2 && st.len() >= 2 && !is_query_stopword(raw_word) && !is_query_stopword(&st) {
-                if seen_slot_terms.insert(st.clone()) {
-                    let mut prim = vec![(st.clone(), 1.0)];
-                    if let Some(num_eq) = number_word_equiv(raw_word) {
-                        prim.push((num_eq.to_string(), 0.95));
-                    }
-                    let syns = self.synonym_map.get(&st).map(Vec::as_slice);
-                    slots.push(self.make_slot(st, prim, syns, 1.0));
+            if raw_word.len() >= 2
+                && st.len() >= 2
+                && !is_query_stopword(raw_word)
+                && !is_query_stopword(&st)
+                && seen_slot_terms.insert(st.clone())
+            {
+                let mut prim = vec![(st.clone(), 1.0)];
+                if let Some(num_eq) = number_word_equiv(raw_word) {
+                    prim.push((num_eq.to_string(), 0.95));
                 }
+                let syns = self.synonym_map.get(&st).map(Vec::as_slice);
+                slots.push(self.make_slot(st, prim, syns, 1.0));
             }
         }
 
@@ -4164,7 +4238,7 @@ impl ScriptureSearchEngine {
         }
 
         // Rare-first WAND ordering
-        slots.sort_by(|a, b| a.df.cmp(&b.df));
+        slots.sort_by_key(|a| a.df);
         if slots.len() > 16 {
             slots.truncate(16);
         }
@@ -4419,8 +4493,7 @@ impl ScriptureSearchEngine {
             for i in 0..p_lim {
                 let a = &p_toks[i];
                 let j_end = (i + 3).min(p_lim);
-                for j in (i + 1)..j_end {
-                    let b = &p_toks[j];
+                for (j, b) in p_toks.iter().enumerate().take(j_end).skip(i + 1) {
                     if a == b || (is_deity_term(a) && is_deity_term(b)) {
                         continue;
                     }
@@ -5288,5 +5361,26 @@ mod tests {
         let oov = engine.search(&verses, "kubernetes terraform container", "BSB", 5, false, &mut scratch);
         assert!(eve.confidence > oov.confidence);
         assert!(eve.to_json().contains("\"confidence\":"));
+    }
+
+    #[test]
+    fn pack_cursor_rejects_malformed_escapes_literals_and_deep_nesting_without_panicking() {
+        // Invalid multi-byte \u escape must not panic on UTF-8 char boundary
+        let bad_escape = r#"{"v":3,"n":1,"pop":"eA==","topics":[["\u12é4",[0,100]]]}"#;
+        assert!(parse_flat_search_pack_json(bad_escape).is_err());
+        assert!(parse_search_pack_json(bad_escape).is_err());
+
+        // Truncated / bogus literal in skipped unknown field must not advance past EOF or mid-UTF-8
+        let bad_lit = r#"{"v":3,"n":1,"pop":"eA==","extra":té}"#;
+        assert!(parse_flat_search_pack_json(bad_lit).is_err());
+        let trunc_lit = r#"{"v":3,"n":1,"pop":"eA==","extra":t"#;
+        assert!(parse_flat_search_pack_json(trunc_lit).is_err());
+
+        // Deeply nested unknown value must be rejected by MAX_PACK_JSON_DEPTH rather than stack-overflowing
+        let open = "[".repeat(MAX_PACK_JSON_DEPTH + 16);
+        let close = "]".repeat(MAX_PACK_JSON_DEPTH + 16);
+        let deep = format!(r#"{{"v":3,"n":1,"pop":"eA==","extra":{open}1{close}}}"#);
+        assert!(parse_flat_search_pack_json(&deep).is_err());
+        assert!(parse_search_pack_json(&deep).is_err());
     }
 }

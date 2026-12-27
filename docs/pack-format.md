@@ -24,10 +24,10 @@ GEN.1.2	Now the earth was formless and void...	And the earth was without form, a
 4. Following one `\n` separator are exact `packBytes` UTF-8 bytes of the canonical `SearchPackV3` JSON.
 5. Loaders MUST verify `parsed_verses.len() == header.verseCount == pack.n` and reject mismatched bundles loudly.
 
-### Shipped Compressed Sizes (`v0.1.0`, `31,086` verses)
-- `data/urim-bundle.urim.br` (Brotli-11): **`3,176.1 KB`** (`3.10 MiB`)
-- `data/urim-bundle.urim.gz` (Gzip-9, universal browser `DecompressionStream("gzip")` + Python stdlib `gzip`): **`4,157.0 KB`** (`4.06 MiB`)
-- Raw uncompressed `urim-bundle.urim`: `13,239.2 KB`
+### Shipped Compressed Sizes (`31,086` verses)
+- `data/urim-bundle.urim.br` (Brotli-11): **`3,176.1 KiB`** (`3.10 MiB`)
+- `data/urim-bundle.urim.gz` (Gzip-9, universal browser `DecompressionStream("gzip")` + Python stdlib `gzip`): **`4,157.0 KiB`** (`4.06 MiB`)
+- Raw uncompressed `urim-bundle.urim`: `13,239.2 KiB` (`13,556,893` bytes; `data/checksums.sha256`)
 
 ---
 

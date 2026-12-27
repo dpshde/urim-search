@@ -31,9 +31,9 @@ The Bible is a **fixed, finite canon (`31,086` verses)**. Unlike web search over
 
 ---
 
-## Reproducing With Gemini Decisions API v2 OR Local Open-Weights LLMs
+## Reproducing Context Guard & Auditing Packs (Gemini Decisions API v2 or Local LLMs)
 
-`pipeline/distill_pack.mjs` accepts pluggable judge backends:
+`pipeline/distill_pack.mjs` reproduces the full-canon Context Guard (`cg`) pass and leak-shield checks on top of a base `SearchPackV3` using pluggable judge backends (the exact prompts for topic denoising and OOV bridging plus `oov_lexicon.json` are checked in under `pipeline/`):
 
 ```bash
 # Re-verify shipped pack invariants & SHA-256 identity ($0)
@@ -47,4 +47,4 @@ OPENAI_BASE_URL=http://127.0.0.1:11434/v1 OPENAI_MODEL=qwen2.5:14b \
   bun pipeline/distill_pack.mjs --judge=openai-compat
 ```
 
-All inputs are strictly MIT / CC0 / Public Domain / CC-BY 4.0 (see [`pipeline/sources.json`](../pipeline/sources.json) and [`THIRD_PARTY_NOTICES.md`](../THIRD_PARTY_NOTICES.md)).
+See [`pipeline/sources.json`](../pipeline/sources.json) and [`THIRD_PARTY_NOTICES.md`](../THIRD_PARTY_NOTICES.md) for full dataset provenance, including the `CC-BY-NC-SA 4.0` upstream model license on the `naver/splade-v3` offline teacher used for `pack.sp`/`pack.bi`.

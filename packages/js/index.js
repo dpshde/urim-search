@@ -66,11 +66,17 @@ async function decompressText(bytes) {
 
   // Web Standards DecompressionStream (browsers & Cloudflare Workers)
   if (typeof DecompressionStream !== "undefined") {
-    const algo = isGzip ? "gzip" : "brotli";
-    const ds = new DecompressionStream(algo);
-    const stream = new Blob([bytes]).stream().pipeThrough(ds);
-    const buf = await new Response(stream).arrayBuffer();
-    return dec.decode(buf);
+    if (isGzip) {
+      const ds = new DecompressionStream("gzip");
+      const stream = new Blob([bytes]).stream().pipeThrough(ds);
+      const buf = await new Response(stream).arrayBuffer();
+      return dec.decode(buf);
+    }
+    throw new Error(
+      "urim-search: Web DecompressionStream supports gzip only (not raw .br). " +
+        "In browsers/Workers, pass a .gz bundle, an uncompressed UTF-8 string/JSON, " +
+        "or serve .br with HTTP Content-Encoding: br so fetch() decompresses it."
+    );
   }
 
   throw new Error(
@@ -141,12 +147,20 @@ function wrapInstance(instance) {
   function call(fnName, input = "") {
     const bytes = enc.encode(String(input ?? ""));
     const inPtr = bytes.length > 0 ? ex.alloc(bytes.length) : 0;
-    if (bytes.length > 0) {
-      new Uint8Array(ex.memory.buffer, inPtr, bytes.length).set(bytes);
+    if (bytes.length > 0 && inPtr === 0) {
+      throw new Error(`urim-search: WASM allocation failed (${bytes.length} bytes)`);
     }
-    const outPtr = ex[fnName](inPtr, bytes.length);
-    const outLen = ex.last_result_len();
-    if (bytes.length > 0) ex.dealloc(inPtr, bytes.length);
+    let outPtr = 0;
+    let outLen = 0;
+    try {
+      if (bytes.length > 0) {
+        new Uint8Array(ex.memory.buffer, inPtr, bytes.length).set(bytes);
+      }
+      outPtr = ex[fnName](inPtr, bytes.length);
+      outLen = ex.last_result_len();
+    } finally {
+      if (bytes.length > 0) ex.dealloc(inPtr, bytes.length);
+    }
     if (outPtr === 0 || outLen === 0) return "";
     try {
       return dec.decode(new Uint8Array(ex.memory.buffer, outPtr, outLen));

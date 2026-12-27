@@ -1,18 +1,16 @@
 #!/usr/bin/env bun
 /**
- * Reproducible, pluggable `SearchPackV3` distillation runner (`urim-search`).
+ * Pluggable `SearchPackV3` Context Guard re-distillation & leak-audit runner (`urim-search`).
+ *
+ * Operates on a base `SearchPackV3` (`--base-pack`, default `data/search-pack.json.br`) and:
+ *   - Re-grades full-canon quoted-speech Context Guard (`cg`) across all 66 books (zero cherry-picking)
+ *   - Audits multi-word pack topics against `bench/holdout-v2.json` via the Jaccard >= 0.50 leak shield
+ *   - Verifies the cross-translation Hebrew kûn (H3559) verb bridge in `pack.syn`
  *
  * Supports three judge backends:
  *   --judge=cached         Rebuild deterministically from cached JSON grades in `pipeline/cache/` (zero API calls, $0)
- *   --judge=gemini         Grade uncached verses/topics via Google Gemini Decisions API v2 (`GEMINI_API_KEY`)
+ *   --judge=gemini         Grade uncached verses via Google Gemini Decisions API v2 (`GEMINI_API_KEY`)
  *   --judge=openai-compat  Grade via any local/self-hosted OpenAI-compatible LLM (`OPENAI_BASE_URL`, e.g., Ollama/vLLM/Llama)
- *
- * Enforces:
- *   - Full-canon quoted-speech Context Guard (`cg`) across all 66 books (zero cherry-picking)
- *   - Strict zero-leakage Jaccard shield against `bench/holdout-v2.json`
- *   - Anchor-preserving H1 topic denoising (`Math.max(oldW, blended)` for verified anchors)
- *   - Systematic OOV concept bridging from `pipeline/oov_lexicon.json`
- *   - Cross-translation Hebrew kûn (H3559) verb bridge in `pack.syn`
  */
 
 import crypto from "node:crypto";

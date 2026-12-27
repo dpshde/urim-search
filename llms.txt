@@ -22,7 +22,7 @@ Urim Search is a single-source `#![forbid(unsafe_code)]`, zero-dependency Rust e
 
 ## Architecture & Specifications
 
-- [README](./README.md): Overview, quickstart, Mermaid pipeline diagram, and headline benchmarks
+- [README](./README.md): Overview, quickstart, light/dark architecture SVGs, and headline benchmarks
 - [How It Works — Architecture](./docs/architecture.md): Flat-arena memory layout, 10-channel WAND postings, dual BSB+KJV indexing, ±3 pericope diffusion, full-canon Context Guard, QPP-NQC confidence
 - [Wire Format Spec (SearchPackV3 & UrimBundleV1)](./docs/pack-format.md): Exact UTF-8 `URIM1` bundle envelope and `SearchPackV3` schema
 - [Offline Distillation Guide](./docs/distillation.md): Reproducing `SearchPackV3` from CC0/PD/CC-BY inputs with Gemini Decisions API v2 or local Ollama/vLLM

@@ -13,7 +13,7 @@ Zero ML at runtime. Zero external dependencies in core. Sub-millisecond latency 
 - **Packages:** Rust (`crates/urim-search`), JS/TS WebAssembly (`packages/js`), Python C-FFI (`packages/python`), C ABI (`crates/urim-ffi`), pure Blood (`package.blood` + `blood/cabi`), and standalone CLI + offline stdio MCP (`urim mcp`).
 - **Agent-Ready Discovery:** [`llms.txt`](./llms.txt), [`llms-full.txt`](./llms-full.txt), [`AGENTS.md`](./AGENTS.md), [`skills/urim-search/SKILL.md`](./skills/urim-search/SKILL.md), [`.well-known/agent-skills/index.json`](./.well-known/agent-skills/index.json), and [`server.json`](./server.json) (`urim mcp`).
 - **Prebuilt Open Artifacts:** `data/urim-bundle.urim.{br,gz}` (pre-aligned BSB CC0 + KJV PD + `SearchPackV3`) and `data/search-pack.json.br` (for apps that already ship Bible text).
-- **Full Transparency & Reproducibility:** Glass-box `explain()` traces, deep architecture docs (`docs/`), complete offline distillation pipeline (`pipeline/`), and leak-free public benchmarks (`bench/`).
+- **Transparency & Verification:** Glass-box `explain()` traces, deep architecture docs (`docs/`), Context Guard re-distillation & verification pipeline (`pipeline/`), and leak-free public benchmarks (`bench/`).
 
 ---
 
@@ -54,7 +54,8 @@ cargo add urim-search
 ```rust
 use urim_search::{Engine, SearchOptions};
 
-let bundle = std::fs::read_to_string("data/urim-bundle.urim")?;
+// Download & gunzip urim-bundle.urim.gz from GitHub Releases (or pass your own TSV to Engine::from_corpus_and_pack)
+let bundle = std::fs::read_to_string("urim-bundle.urim")?;
 let mut urim = Engine::from_bundle_str(&bundle)?;
 let res = urim.search("love your enemies", &SearchOptions::default());
 ```
@@ -118,20 +119,21 @@ $ urim explain "should a suffering person curse god and die" --limit 3
 
   Results
   1  Romans 5:3  ROM.5.3 · score=22.45 · pop=113 · prior=1.33 · clean
-     bsb=[suffering]  pack=[person, curse, god, die]
+     bsb=[suffering]  pack=[god]
      Not only that, but we also rejoice in our sufferings, because we know
      that suffering produces perseverance;
 
   2  Ezekiel 18:20  EZK.18.20 · score=21.93 · pop=90 · prior=1.29 · clean
-     bsb=[die]  pack=[suffering, person, curse, god]
+     bsb=[die]  pack=[curse, god]
      The soul who sins is the one who will die. A son will not bear the
      iniquity of his father, and a father will not bear the iniquity of his
      son...
 
   3  1 Peter 3:18  1PE.3.18 · score=21.80 · pop=69 · prior=1.25 · clean
-     bsb=[god]  pack=[suffering, person, curse, die]
+     bsb=[god]  pack=[suffering, die]
      For Christ also suffered for sins once for all, the righteous for the
-     unrighteous, to bring you to God...
+     unrighteous, to bring you to God. He was put to death in the body but
+     made alive in the Spirit,
 ```
 
 Notice what *didn't* rank `#1`: **Job 2:9** (*"Curse God and die!"* — spoken by Job's grieving wife and rebuked in 2:10). Because `evaluative_question=true`, Context Guard suppresses the flagged trap verse even though `"curse god and die"` matches verbatim, whereas typing the literal quote `"curse god and die"` without an evaluative question frame still retrieves `JOB.2.9` for study!
@@ -144,7 +146,7 @@ Read the full mathematical & systems walkthrough in [`docs/architecture.md`](./d
 
 Tested on **`Holdout-V2`** (`150` unseen queries frozen before evaluation in [`bench/holdout-v2.json`](./bench/holdout-v2.json)). Every baseline received the same `"Book Ch:V — "` reference headers alongside verse text (zero artificial prose-only handicaps) and complete Top-5 judging (`unj=0`).
 
-- **860× smaller & ~120× faster than a 0.6B GPU model:** `1.45 MB` / `0.15 ms` CPU (`0.33 ms` WASM) vs `1.25 GB` / `18.6 ms` GPU.
+- **~400× smaller full bundle (~860× pack-only) & ~120× faster than a 0.6B GPU model:** `3.18 MB` full BSB+KJV bundle (`1.45 MB` pack-only) / `0.15 ms` CPU (`~0.3–0.5 ms` WASM) vs `1.25 GB` FP16 weights / `18.6 ms` GPU.
 - **Higher exact human accuracy (`42.0%` vs `29.3%`)** on unseen queries.
 - **Lowest proof-text trap rate (`4.7%` overall / `26.7%` on adversarial traps)** vs `10.0%` / `73.3%` for `Harrier-0.6B`.
 
@@ -172,7 +174,7 @@ Tested on **`Holdout-V2`** (`150` unseen queries frozen before evaluation in [`b
 | SPLADE++ (110M) | 0.454 | 60.0% | 0.611 (`3.1%` trap) | 30.5% (`11.0%` trap) |
 | BGE-Small (33M) | 0.453 | 60.0% | 0.620 (`4.3%` trap) | 32.5% (`9.1%` trap) |
 
-Full 12-strategy tables, per-pillar breakdowns, and anti-cheating audit live in [`docs/benchmarks.md`](./docs/benchmarks.md).
+Full 9-strategy tables, per-pillar breakdowns, and anti-cheating audit live in [`docs/benchmarks.md`](./docs/benchmarks.md).
 
 </details>
 
@@ -203,7 +205,7 @@ Full 12-strategy tables, per-pillar breakdowns, and anti-cheating audit live in 
 | [`packages/js`](./packages/js) | `npm` package `urim-search` (ESM + TS types, zero runtime npm deps) |
 | [`packages/python`](./packages/python) | `PyPI` package `urim-search` (stdlib `ctypes` + `gzip`, zero runtime deps) |
 | [`data/`](./data) | Prebuilt `search-pack.json.br` (`1.45 MB`), `urim-bundle.urim.br` (`3.18 MB`), `urim-bundle.urim.gz` (`4.16 MB`), `checksums.sha256` |
-| [`pipeline/`](./pipeline) | 100% open-source distillation & bundle build pipeline (`sources.json`, prompts, OOV lexicon) |
+| [`pipeline/`](./pipeline) | Context Guard re-distillation runner, bundle builder, judge prompts & OOV lexicon (`sources.json`) |
 | [`bench/`](./bench) | 56 golden parity vectors, sealed 150-query `Holdout-V2`, and un-handicapped baseline scripts |
 | [`docs/architecture.md`](./docs/architecture.md) | Complete mathematical & systems walkthrough of the scoring engine |
 | [`docs/pack-format.md`](./docs/pack-format.md) | Byte-for-byte `SearchPackV3` and `UrimBundleV1` (`URIM1`) format specification |
@@ -217,14 +219,14 @@ Full 12-strategy tables, per-pillar breakdowns, and anti-cheating audit live in 
 
 ```bash
 mise run sync       # build WASM, C-FFI, CLI & sync all package mirrors
-mise run check:all  # verify Rust/WASM/FFI/Python/CLI/MCP, pack integrity & run all 5 benchmarks (incl. Blood shootout)
-mise run bench:all  # run golden parity, Holdout-V2, native CLI, BM25 baseline & Blood 0.0.23 shootout
+mise run check:all  # verify Rust/WASM/FFI/Python/CLI/MCP, pack integrity & run core benchmarks
+mise run bench:all  # run golden parity, Holdout-V2, native CLI & BM25 baseline (add `blood:compare` if Blood is installed)
 ```
 
 ## License & Provenance
 
-- **Code (`crates/`, `packages/`, `pipeline/`, `bench/`, `scripts/`):** [MIT License](./LICENSE).
-- **Bundled Scripture & Signals (`data/`):** Verbatim **Berean Standard Bible (CC0 1.0)**, **King James Version (Public Domain)**, **Nave's Topical Bible (Public Domain)**, and **OpenBible.info Topics & Cross-References (CC-BY 4.0)**. Full notices in [`THIRD_PARTY_NOTICES.md`](./THIRD_PARTY_NOTICES.md).
+- **Code (`crates/`, `packages/`, `pipeline/`, `bench/`, `scripts/`, `blood/`):** [MIT License](./LICENSE).
+- **Bundled Scripture & Signals (`data/`):** Verbatim **Berean Standard Bible (CC0 1.0)**, **King James Version (Public Domain)**, **Nave's Topical Bible (Public Domain)**, **OpenBible.info Topics & Cross-References (CC-BY 4.0)**, plus offline sparse postings (`pack.sp`/`pack.bi`) distilled from **`naver/splade-v3` (CC-BY-NC-SA 4.0)**. See [`THIRD_PARTY_NOTICES.md`](./THIRD_PARTY_NOTICES.md) for full notices and commercial/non-NC guidance.
 
 ---
 
@@ -365,10 +367,10 @@ GEN.1.2	Now the earth was formless and void...	And the earth was without form, a
 4. Following one `\n` separator are exact `packBytes` UTF-8 bytes of the canonical `SearchPackV3` JSON.
 5. Loaders MUST verify `parsed_verses.len() == header.verseCount == pack.n` and reject mismatched bundles loudly.
 
-### Shipped Compressed Sizes (`v0.1.0`, `31,086` verses)
-- `data/urim-bundle.urim.br` (Brotli-11): **`3,176.1 KB`** (`3.10 MiB`)
-- `data/urim-bundle.urim.gz` (Gzip-9, universal browser `DecompressionStream("gzip")` + Python stdlib `gzip`): **`4,157.0 KB`** (`4.06 MiB`)
-- Raw uncompressed `urim-bundle.urim`: `13,239.2 KB`
+### Shipped Compressed Sizes (`31,086` verses)
+- `data/urim-bundle.urim.br` (Brotli-11): **`3,176.1 KiB`** (`3.10 MiB`)
+- `data/urim-bundle.urim.gz` (Gzip-9, universal browser `DecompressionStream("gzip")` + Python stdlib `gzip`): **`4,157.0 KiB`** (`4.06 MiB`)
+- Raw uncompressed `urim-bundle.urim`: `13,239.2 KiB` (`13,556,893` bytes; `data/checksums.sha256`)
 
 ---
 
@@ -431,9 +433,9 @@ The Bible is a **fixed, finite canon (`31,086` verses)**. Unlike web search over
 
 ---
 
-## Reproducing With Gemini Decisions API v2 OR Local Open-Weights LLMs
+## Reproducing Context Guard & Auditing Packs (Gemini Decisions API v2 or Local LLMs)
 
-`pipeline/distill_pack.mjs` accepts pluggable judge backends:
+`pipeline/distill_pack.mjs` reproduces the full-canon Context Guard (`cg`) pass and leak-shield checks on top of a base `SearchPackV3` using pluggable judge backends (the exact prompts for topic denoising and OOV bridging plus `oov_lexicon.json` are checked in under `pipeline/`):
 
 ```bash
 # Re-verify shipped pack invariants & SHA-256 identity ($0)
@@ -447,7 +449,7 @@ OPENAI_BASE_URL=http://127.0.0.1:11434/v1 OPENAI_MODEL=qwen2.5:14b \
   bun pipeline/distill_pack.mjs --judge=openai-compat
 ```
 
-All inputs are strictly MIT / CC0 / Public Domain / CC-BY 4.0 (see [`pipeline/sources.json`](../pipeline/sources.json) and [`THIRD_PARTY_NOTICES.md`](../THIRD_PARTY_NOTICES.md)).
+See [`pipeline/sources.json`](../pipeline/sources.json) and [`THIRD_PARTY_NOTICES.md`](../THIRD_PARTY_NOTICES.md) for full dataset provenance, including the `CC-BY-NC-SA 4.0` upstream model license on the `naver/splade-v3` offline teacher used for `pack.sp`/`pack.bi`.
 
 ---
 
@@ -468,7 +470,9 @@ Before publishing `urim-search` (`v10-Det`), we ran an adversarial generalizatio
 
 ---
 
-## 1. Zero-Touch `Holdout-V2` (150 Virgin Queries × 12 Un-Handicapped Strategies)
+## 1. Zero-Touch `Holdout-V2` (150 Virgin Queries × 9 Un-Handicapped Strategies)
+
+> **Reproducibility note:** `Holdout-V2` (`bench/holdout-v2.json`), `urim-search` WASM evaluation (`bun bench/eval_holdout_v2.mjs`), and the zero-dep `bm25_ref_bsb_kjv` baseline (`python3 bench/eval_baselines.py --models bm25`) are runnable directly from this repo. Neural GPU comparators and `gemini-decision-2` pooled Top-5 judge rows below were recorded from our upstream GPU evaluation harness on the same frozen corpus and `Holdout-V2` queries; external prediction JSON files can be scored locally via `bun bench/eval_holdout_v2.mjs --preds <file>`.
 
 | # | Strategy | Family | D2 NDCG@5 | D2 T1 (/3) | Good@1 | Trap@1 | Human T1 | Human T5 | Human MRR | HardTrap@1 | `urim` vs This (W/T/L) |
 |---:|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -497,7 +501,9 @@ Before publishing `urim-search` (`v10-Det`), we ran an adversarial generalizatio
 
 ---
 
-## 2. Un-Handicapped `Blind-280` (`N=255`) & `GQ-Blind-154` (`N=154`)
+## 2. Internal Suites: Un-Handicapped `Blind-280` (`N=255` scored) & `GQ-Blind-154` (`N=154`)
+
+*(Note: `Blind-280` and `GQ-Blind-154` are upstream internal evaluation suites not redistributed in `bench/` because they include third-party user/Q&A phrasing; `Holdout-V2` in Section 1 is the fully public, open-license evaluation suite shipped in this repository. `Blind-280` reports `N=255` after excluding 25 out-of-domain abstention queries evaluated separately via QPP-NQC AUROC.)*
 
 | Strategy | Blind-280 D2 NDCG@5 | Blind-280 Human T1 | Blind-280 Trap@1 | GQ-154 D2 NDCG@5 | GQ-154 Human T1 | GQ-154 Trap@1 |
 |---|---:|---:|---:|---:|---:|---:|
@@ -517,8 +523,8 @@ Before publishing `urim-search` (`v10-Det`), we ran an adversarial generalizatio
 
 | Target | Artifact Size | Cold Load | Query Latency (p50 / p95) | Runtime Deps |
 |---|---|---|---|---|
-| Native Rust CLI (`urim`) | `845 KB` bin + `3.18 MB` `.urim.br` | `213 ms` | **`0.147 ms` / `0.394 ms`** | 0 network, 0 ML |
-| JS/TS WASM (`packages/js`) | `375 KB` `.wasm` + `4.16 MB` `.urim.gz` | `~320 ms` | **`~0.50 ms` / `~0.92 ms`** | 0 npm deps |
+| Native Rust CLI (`urim`) | `4.0 MB` single-file bin (embedded `.urim.br`) | `213 ms` | **`0.147 ms` / `0.394 ms`** | 0 network, 0 ML |
+| JS/TS WASM (`packages/js`) | `375 KB` `.wasm` + `4.16 MB` `.urim.gz` | `~320 ms` | **`~0.30–0.50 ms` / `~0.92 ms`** | 0 npm deps |
 | Pack-only host (Interleaf / `route.bible`) | `1.45 MB` `search-pack.json.br` | `~180 ms` | **`0.15–0.50 ms`** | Shared corpus |
 | Python C-FFI (`packages/python`) | `586 KB` `.dylib` + `4.16 MB` `.urim.gz` | `~220 ms` | **`~0.20 ms`** | 0 PyPI deps |
 
@@ -562,18 +568,22 @@ Keep `urim-search` as the single upstream source of truth: when a new `urim-sear
 
 ## 3. Native iOS / macOS / C / Go (C-FFI `crates/urim-ffi`)
 
-Build `liburim_ffi` (`staticlib` + `cdylib`) and link against [`crates/urim-ffi/include/urim_search.h`](../crates/urim-ffi/include/urim_search.h):
+Build `liburim_ffi` (`staticlib` + `cdylib`) and link against [`crates/urim-ffi/include/urim_search.h`](../crates/urim-ffi/include/urim_search.h). Use the opaque `UrimEngine *` handle API so multiple instances stay isolated and concurrent threads do not contend on a single global lock:
 
 ```c
-char *info = urim_load_bundle(bundle_utf8);
+UrimEngine *eng = urim_engine_new();
+
+char *info = urim_engine_load_bundle(eng, bundle_utf8);
 urim_free_string(info);
 
-char *res = urim_search("{\"query\":\"love your enemies\",\"limit\":5}");
+char *res = urim_engine_search(eng, "{\"query\":\"love your enemies\",\"limit\":5}");
 /* parse JSON res ... */
 urim_free_string(res);
+
+urim_engine_free(eng);
 ```
 
-Every `urim_*` symbol returns a heap-allocated UTF-8 JSON string freed via `urim_free_string`. Go hosts can call either `cgo` (`liburim_ffi`) or zero-cgo `wazero` against `urim_wasm.wasm`.
+Every `urim_*` symbol returning `char *` allocates a UTF-8 JSON string freed via `urim_free_string`. Go hosts can call either `cgo` (`liburim_ffi`) or zero-cgo `wazero` against `urim_wasm.wasm`.
 
 ---
 
@@ -585,11 +595,13 @@ On servers that have a GPU dense encoder (such as `Harrier-OSS-v1-0.6B`), combin
 
 <!-- source: pipeline/README.md -->
 
-# Reproducible Distillation Pipeline (`pipeline/`)
+# Distillation & Verification Pipeline (`pipeline/`)
 
-`urim-search` runs with **zero machine learning at runtime**, yet achieves higher real-world Bible Q&A accuracy and 4–6× lower proof-text trap rates than 0.6B-parameter neural embedding models by **distilling linguistic, topical, and speaker-context knowledge offline** into `SearchPackV3` (`1.45 MB` brotli-11).
+`urim-search` runs with **zero machine learning at runtime** by distilling linguistic, topical, sparse-expansion, and speaker-context knowledge offline into `SearchPackV3` (`1.45 MB` brotli-11).
 
-This folder contains everything required to verify, audit, and recreate `data/search-pack.json.br` and `data/urim-bundle.urim.{br,gz}` from openly licensed inputs.
+This folder ships the verification harness, bundle packager, judge prompts, systematic OOV lexicon, and Context Guard re-grading runner for `data/search-pack.json.br` and `data/urim-bundle.urim.{br,gz}`.
+
+> **Scope note:** `pipeline/distill_pack.mjs` operates on a base `SearchPackV3` (defaulting to `data/search-pack.json.br`) to reproduce and re-quantize the full-canon 9,552-verse Context Guard (`cg`) pass, run the Holdout-V2 Jaccard leak check, and verify the cross-translation Hebrew *kûn* (`H3559`) bridge. The base OpenBible/Nave's/SPLADE++ ingestion tables are already materialized in `data/search-pack.json.br`; the exact judge prompts (`pipeline/prompts/*.txt`) and 294-concept OOV lexicon (`pipeline/oov_lexicon.json`) are checked in verbatim for full auditability.
 
 ## Inputs (`pipeline/sources.json`)
 
@@ -599,8 +611,8 @@ This folder contains everything required to verify, audit, and recreate `data/se
 | King James Version (1769) | Public Domain | Archaic phrasing recall channel (`CHAN_KJV`) |
 | OpenBible.info Topics & Cross-References | CC-BY 4.0 | Topical anchors (`pack.topics`) & Echo xrefs (`pack.xr`) |
 | Nave's Topical Bible (1896) | Public Domain | Classical topical headwords |
-| Systematic OOV Concept Lexicon (`oov_lexicon.json`) | MIT | ~294 post-biblical & systematic-theology concept mappings |
-| Offline sparse teacher (`naver/splade-v3`) | Open weights | Stem-aligned sparse unigrams (`pack.sp`) & pairs (`pack.bi`) |
+| Systematic OOV Concept Lexicon (`oov_lexicon.json`) | MIT | 294 post-biblical & systematic-theology concept mappings |
+| Offline sparse teacher (`naver/splade-v3`) | CC-BY-NC-SA 4.0 | Stem-aligned sparse unigrams (`pack.sp`) & pairs (`pack.bi`); see `THIRD_PARTY_NOTICES.md` for commercial/non-NC notes |
 
 ## Commands
 
@@ -608,7 +620,7 @@ This folder contains everything required to verify, audit, and recreate `data/se
 # 1. Verify shipped pack alignment, Context Guard coverage, and SHA-256 identity
 bun pipeline/verify_pack.mjs
 
-# 2. Dry-run the distillation pipeline & zero-leakage shield
+# 2. Dry-run Context Guard cache status & Holdout-V2 zero-leakage shield
 bun pipeline/distill_pack.mjs --judge=cached --dry-run
 
 # 3. Re-grade full-canon quoted speech with Gemini Decisions API v2 (~$0.29 total)
@@ -626,8 +638,8 @@ bun pipeline/build_bundle.mjs --corpus path/to/bsb_kjv.tsv --pack pipeline/work/
 
 All distillation prompts are checked in verbatim under `pipeline/prompts/`:
 - [`context_guard.txt`](./prompts/context_guard.txt) — Full-canon 9,552 quoted-speech verse grading (`badSpeaker` + `trapRisk`)
-- [`topic_denoise.txt`](./prompts/topic_denoise.txt) — Leak-checked, anchor-preserving H1 OpenBible topic denoising
-- [`oov_bridge.txt`](./prompts/oov_bridge.txt) — Modern & theological English OOV concept bridging
+- [`topic_denoise.txt`](./prompts/topic_denoise.txt) — Leak-checked, anchor-preserving H1 OpenBible topic denoising specification
+- [`oov_bridge.txt`](./prompts/oov_bridge.txt) — Modern & theological English OOV concept bridging specification
 
 ---
 

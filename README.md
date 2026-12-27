@@ -9,7 +9,7 @@ Zero ML at runtime. Zero external dependencies in core. Sub-millisecond latency 
 - **Packages:** Rust (`crates/urim-search`), JS/TS WebAssembly (`packages/js`), Python C-FFI (`packages/python`), C ABI (`crates/urim-ffi`), pure Blood (`package.blood` + `blood/cabi`), and standalone CLI + offline stdio MCP (`urim mcp`).
 - **Agent-Ready Discovery:** [`llms.txt`](./llms.txt), [`llms-full.txt`](./llms-full.txt), [`AGENTS.md`](./AGENTS.md), [`skills/urim-search/SKILL.md`](./skills/urim-search/SKILL.md), [`.well-known/agent-skills/index.json`](./.well-known/agent-skills/index.json), and [`server.json`](./server.json) (`urim mcp`).
 - **Prebuilt Open Artifacts:** `data/urim-bundle.urim.{br,gz}` (pre-aligned BSB CC0 + KJV PD + `SearchPackV3`) and `data/search-pack.json.br` (for apps that already ship Bible text).
-- **Full Transparency & Reproducibility:** Glass-box `explain()` traces, deep architecture docs (`docs/`), complete offline distillation pipeline (`pipeline/`), and leak-free public benchmarks (`bench/`).
+- **Transparency & Verification:** Glass-box `explain()` traces, deep architecture docs (`docs/`), Context Guard re-distillation & verification pipeline (`pipeline/`), and leak-free public benchmarks (`bench/`).
 
 ---
 
@@ -50,7 +50,8 @@ cargo add urim-search
 ```rust
 use urim_search::{Engine, SearchOptions};
 
-let bundle = std::fs::read_to_string("data/urim-bundle.urim")?;
+// Download & gunzip urim-bundle.urim.gz from GitHub Releases (or pass your own TSV to Engine::from_corpus_and_pack)
+let bundle = std::fs::read_to_string("urim-bundle.urim")?;
 let mut urim = Engine::from_bundle_str(&bundle)?;
 let res = urim.search("love your enemies", &SearchOptions::default());
 ```
@@ -114,20 +115,21 @@ $ urim explain "should a suffering person curse god and die" --limit 3
 
   Results
   1  Romans 5:3  ROM.5.3 · score=22.45 · pop=113 · prior=1.33 · clean
-     bsb=[suffering]  pack=[person, curse, god, die]
+     bsb=[suffering]  pack=[god]
      Not only that, but we also rejoice in our sufferings, because we know
      that suffering produces perseverance;
 
   2  Ezekiel 18:20  EZK.18.20 · score=21.93 · pop=90 · prior=1.29 · clean
-     bsb=[die]  pack=[suffering, person, curse, god]
+     bsb=[die]  pack=[curse, god]
      The soul who sins is the one who will die. A son will not bear the
      iniquity of his father, and a father will not bear the iniquity of his
      son...
 
   3  1 Peter 3:18  1PE.3.18 · score=21.80 · pop=69 · prior=1.25 · clean
-     bsb=[god]  pack=[suffering, person, curse, die]
+     bsb=[god]  pack=[suffering, die]
      For Christ also suffered for sins once for all, the righteous for the
-     unrighteous, to bring you to God...
+     unrighteous, to bring you to God. He was put to death in the body but
+     made alive in the Spirit,
 ```
 
 Notice what *didn't* rank `#1`: **Job 2:9** (*"Curse God and die!"* — spoken by Job's grieving wife and rebuked in 2:10). Because `evaluative_question=true`, Context Guard suppresses the flagged trap verse even though `"curse god and die"` matches verbatim, whereas typing the literal quote `"curse god and die"` without an evaluative question frame still retrieves `JOB.2.9` for study!
@@ -140,7 +142,7 @@ Read the full mathematical & systems walkthrough in [`docs/architecture.md`](./d
 
 Tested on **`Holdout-V2`** (`150` unseen queries frozen before evaluation in [`bench/holdout-v2.json`](./bench/holdout-v2.json)). Every baseline received the same `"Book Ch:V — "` reference headers alongside verse text (zero artificial prose-only handicaps) and complete Top-5 judging (`unj=0`).
 
-- **860× smaller & ~120× faster than a 0.6B GPU model:** `1.45 MB` / `0.15 ms` CPU (`0.33 ms` WASM) vs `1.25 GB` / `18.6 ms` GPU.
+- **~400× smaller full bundle (~860× pack-only) & ~120× faster than a 0.6B GPU model:** `3.18 MB` full BSB+KJV bundle (`1.45 MB` pack-only) / `0.15 ms` CPU (`~0.3–0.5 ms` WASM) vs `1.25 GB` FP16 weights / `18.6 ms` GPU.
 - **Higher exact human accuracy (`42.0%` vs `29.3%`)** on unseen queries.
 - **Lowest proof-text trap rate (`4.7%` overall / `26.7%` on adversarial traps)** vs `10.0%` / `73.3%` for `Harrier-0.6B`.
 
@@ -168,7 +170,7 @@ Tested on **`Holdout-V2`** (`150` unseen queries frozen before evaluation in [`b
 | SPLADE++ (110M) | 0.454 | 60.0% | 0.611 (`3.1%` trap) | 30.5% (`11.0%` trap) |
 | BGE-Small (33M) | 0.453 | 60.0% | 0.620 (`4.3%` trap) | 32.5% (`9.1%` trap) |
 
-Full 12-strategy tables, per-pillar breakdowns, and anti-cheating audit live in [`docs/benchmarks.md`](./docs/benchmarks.md).
+Full 9-strategy tables, per-pillar breakdowns, and anti-cheating audit live in [`docs/benchmarks.md`](./docs/benchmarks.md).
 
 </details>
 
@@ -199,7 +201,7 @@ Full 12-strategy tables, per-pillar breakdowns, and anti-cheating audit live in 
 | [`packages/js`](./packages/js) | `npm` package `urim-search` (ESM + TS types, zero runtime npm deps) |
 | [`packages/python`](./packages/python) | `PyPI` package `urim-search` (stdlib `ctypes` + `gzip`, zero runtime deps) |
 | [`data/`](./data) | Prebuilt `search-pack.json.br` (`1.45 MB`), `urim-bundle.urim.br` (`3.18 MB`), `urim-bundle.urim.gz` (`4.16 MB`), `checksums.sha256` |
-| [`pipeline/`](./pipeline) | 100% open-source distillation & bundle build pipeline (`sources.json`, prompts, OOV lexicon) |
+| [`pipeline/`](./pipeline) | Context Guard re-distillation runner, bundle builder, judge prompts & OOV lexicon (`sources.json`) |
 | [`bench/`](./bench) | 56 golden parity vectors, sealed 150-query `Holdout-V2`, and un-handicapped baseline scripts |
 | [`docs/architecture.md`](./docs/architecture.md) | Complete mathematical & systems walkthrough of the scoring engine |
 | [`docs/pack-format.md`](./docs/pack-format.md) | Byte-for-byte `SearchPackV3` and `UrimBundleV1` (`URIM1`) format specification |
@@ -213,11 +215,11 @@ Full 12-strategy tables, per-pillar breakdowns, and anti-cheating audit live in 
 
 ```bash
 mise run sync       # build WASM, C-FFI, CLI & sync all package mirrors
-mise run check:all  # verify Rust/WASM/FFI/Python/CLI/MCP, pack integrity & run all 5 benchmarks (incl. Blood shootout)
-mise run bench:all  # run golden parity, Holdout-V2, native CLI, BM25 baseline & Blood 0.0.23 shootout
+mise run check:all  # verify Rust/WASM/FFI/Python/CLI/MCP, pack integrity & run core benchmarks
+mise run bench:all  # run golden parity, Holdout-V2, native CLI & BM25 baseline (add `blood:compare` if Blood is installed)
 ```
 
 ## License & Provenance
 
-- **Code (`crates/`, `packages/`, `pipeline/`, `bench/`, `scripts/`):** [MIT License](./LICENSE).
-- **Bundled Scripture & Signals (`data/`):** Verbatim **Berean Standard Bible (CC0 1.0)**, **King James Version (Public Domain)**, **Nave's Topical Bible (Public Domain)**, and **OpenBible.info Topics & Cross-References (CC-BY 4.0)**. Full notices in [`THIRD_PARTY_NOTICES.md`](./THIRD_PARTY_NOTICES.md).
+- **Code (`crates/`, `packages/`, `pipeline/`, `bench/`, `scripts/`, `blood/`):** [MIT License](./LICENSE).
+- **Bundled Scripture & Signals (`data/`):** Verbatim **Berean Standard Bible (CC0 1.0)**, **King James Version (Public Domain)**, **Nave's Topical Bible (Public Domain)**, **OpenBible.info Topics & Cross-References (CC-BY 4.0)**, plus offline sparse postings (`pack.sp`/`pack.bi`) distilled from **`naver/splade-v3` (CC-BY-NC-SA 4.0)**. See [`THIRD_PARTY_NOTICES.md`](./THIRD_PARTY_NOTICES.md) for full notices and commercial/non-NC guidance.

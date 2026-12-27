@@ -39,10 +39,11 @@ const depsSection = coreToml.split("[dependencies]")[1] || "";
 assert.equal(depsSection.trim(), "", "crates/urim-search must have ZERO external dependencies");
 const coreLib = fs.readFileSync(path.join(ROOT, "crates/urim-search/src/lib.rs"), "utf8");
 assert.ok(coreLib.includes("#![forbid(unsafe_code)]"), "crates/urim-search must enforce #![forbid(unsafe_code)]");
-run("cargo", ["test", "-p", "urim-search", "-p", "urim-ffi", "-p", "urim-cli"], {
+run("cargo", ["clippy", "--workspace", "--all-targets", "--", "-D", "warnings"]);
+run("cargo", ["test", "--workspace"], {
   env: { ...process.env, RUSTFLAGS: "-D dead_code -D unused_imports" },
 });
-console.log("  OK: Rust core + FFI tests passed (0 deps, forbid(unsafe_code))");
+console.log("  OK: Rust workspace clippy (-D warnings) + tests passed (0 deps, forbid(unsafe_code))");
 
 console.log("[2/8] Zero-drift mirror & manifest version verification...");
 const cargoVer = fs.readFileSync(path.join(ROOT, "Cargo.toml"), "utf8").match(/version\s*=\s*"([^"]+)"/)[1];
@@ -65,6 +66,10 @@ const mirrors = [
 ];
 for (const [a, b] of mirrors) {
   assert.equal(sha256(path.join(ROOT, a)), sha256(path.join(ROOT, b)), `Mirror drift: ${a} != ${b}`);
+}
+if (process.platform !== "win32") {
+  const wasmMode = fs.statSync(path.join(ROOT, "packages/js/urim_wasm.wasm")).mode;
+  assert.equal(wasmMode & 0o111, 0, "packages/js/urim_wasm.wasm must not have executable permission bits");
 }
 console.log(`  OK: All ${mirrors.length} mirrors & 5 package manifests synced at v${cargoVer}`);
 
@@ -104,15 +109,26 @@ const pyCheck = run("python3", [
   `
 import sys, json
 sys.path.insert(0, "packages/python")
-from urim_search import create_search
-u = create_search()
-info = u.info()
-assert info["verseCount"] == 31086 and info["packLoaded"] and info["hasContextGuard"]
-r1 = u.search("is it a sin to play the lottery", limit=5)
-assert r1["results"][0]["ref"] == "1TI.6.10", r1["results"][0]
-r2 = u.explain("should a suffering person curse god and die", limit=5)
-assert r2["evaluativeQuestion"] is True and r2["results"][0]["ref"] != "JOB.2.9"
-print(json.dumps({"lot": r1["results"][0]["ref"], "trap": r2["results"][0]["ref"]}))
+from urim_search import UrimSearch, create_search
+with create_search() as u:
+    info = u.info()
+    assert info["verseCount"] == 31086 and info["packLoaded"] and info["hasContextGuard"]
+    r1 = u.search("is it a sin to play the lottery", limit=5)
+    assert r1["results"][0]["ref"] == "1TI.6.10", r1["results"][0]
+    r2 = u.explain("should a suffering person curse god and die", limit=5)
+    assert r2["evaluativeQuestion"] is True and r2["results"][0]["ref"] != "JOB.2.9"
+    # Verify per-doc explain attribution (Romans 5:3 must not falsely claim 'curse' or 'die')
+    assert "curse" not in r2["results"][0]["matched"]["packOrBridge"], r2["results"][0]["matched"]
+
+    # Verify independent multi-instance isolation via opaque UrimEngine* handles
+    with UrimSearch(autoload=False) as isolated:
+        isolated.load_corpus_tsv("PSA.23.1\\tThe LORD is my shepherd; I shall not want.\\n")
+        iso_res = isolated.search("shepherd", limit=3)
+        assert iso_res["results"][0]["ref"] == "PSA.23.1"
+    # Main engine handle must remain completely unaffected
+    r3 = u.search("is it a sin to play the lottery", limit=1)
+    assert r3["results"][0]["ref"] == "1TI.6.10"
+    print(json.dumps({"lot": r1["results"][0]["ref"], "trap": r2["results"][0]["ref"]}))
 `,
 ]);
 const pyOut = JSON.parse(pyCheck.trim());
@@ -129,6 +145,8 @@ assert.equal(cliQ.results[0].ref, "1TI.6.10");
 const cliExp = JSON.parse(run(cliBin, ["explain", "should a suffering person curse god and die", "--json"]));
 assert.equal(cliExp.evaluativeQuestion, true);
 assert.notEqual(cliExp.results[0].ref, "JOB.2.9");
+const badFlag = spawnSync(cliBin, ["--bogus-flag", "love"], { cwd: ROOT, encoding: "utf8" });
+assert.equal(badFlag.status, 2, "Unknown CLI option must exit with status 2");
 
 // Stdio MCP JSON-RPC 2.0 round-trip
 const mcpInput = [
@@ -161,7 +179,7 @@ assert.equal(skillIdx.skills[0].digest, expectedDigest, "SKILL.md digest drift i
 assert.equal(JSON.parse(fs.readFileSync(path.join(ROOT, "server.json"), "utf8")).version, cargoVer);
 console.log("  OK: Agent discovery manifests & SKILL.md SHA-256 verified");
 
-console.log("[8/8] Supply-chain & secret hygiene check...");
+console.log("[8/8] Supply-chain, secret & crates.io README hygiene check...");
 const wfDir = path.join(ROOT, ".github/workflows");
 if (fs.existsSync(wfDir)) {
   for (const f of fs.readdirSync(wfDir).filter((x) => x.endsWith(".yml"))) {
@@ -173,5 +191,31 @@ if (fs.existsSync(wfDir)) {
     }
   }
 }
-console.log("  OK: Workflows SHA-pinned & hygiene checks passed");
+const crateReadme = fs.readFileSync(path.join(ROOT, "crates/urim-search/README.md"), "utf8");
+assert.ok(
+  !/\]\(\.\//.test(crateReadme),
+  "crates/urim-search/README.md must use absolute GitHub URLs (relative ./ links break on crates.io)"
+);
+const secretPatterns = [
+  /AIza[0-9A-Za-z_-]{35}/,
+  /ghp_[0-9A-Za-z]{36}/,
+  /github_pat_[0-9A-Za-z_]{20,}/,
+  /sk-(?:proj-)?[0-9A-Za-z]{20,}/,
+  /AKIA[0-9A-Z]{16}/,
+  /npm_[0-9A-Za-z]{36}/,
+  /pypi-[0-9A-Za-z_-]{20,}/,
+  /-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/,
+];
+const tracked = run("git", ["ls-files", "-z"]).split("\0").filter(Boolean);
+const binaryExts = new Set([".br", ".gz", ".wasm", ".whl", ".tgz", ".zip", ".png", ".jpg"]);
+for (const rel of tracked) {
+  if (binaryExts.has(path.extname(rel))) continue;
+  const full = path.join(ROOT, rel);
+  if (!fs.existsSync(full) || fs.statSync(full).size > 2 * 1024 * 1024) continue;
+  const text = fs.readFileSync(full, "utf8");
+  for (const re of secretPatterns) {
+    assert.ok(!re.test(text), `Potential secret leaked in ${rel} matching ${re}`);
+  }
+}
+console.log(`  OK: Workflows SHA-pinned, crates.io README links valid, and ${tracked.length} tracked files clean of secrets`);
 console.log("\nALL URIM-SEARCH CHECKS PASSED.");

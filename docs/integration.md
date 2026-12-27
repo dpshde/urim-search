@@ -34,18 +34,22 @@ Keep `urim-search` as the single upstream source of truth: when a new `urim-sear
 
 ## 3. Native iOS / macOS / C / Go (C-FFI `crates/urim-ffi`)
 
-Build `liburim_ffi` (`staticlib` + `cdylib`) and link against [`crates/urim-ffi/include/urim_search.h`](../crates/urim-ffi/include/urim_search.h):
+Build `liburim_ffi` (`staticlib` + `cdylib`) and link against [`crates/urim-ffi/include/urim_search.h`](../crates/urim-ffi/include/urim_search.h). Use the opaque `UrimEngine *` handle API so multiple instances stay isolated and concurrent threads do not contend on a single global lock:
 
 ```c
-char *info = urim_load_bundle(bundle_utf8);
+UrimEngine *eng = urim_engine_new();
+
+char *info = urim_engine_load_bundle(eng, bundle_utf8);
 urim_free_string(info);
 
-char *res = urim_search("{\"query\":\"love your enemies\",\"limit\":5}");
+char *res = urim_engine_search(eng, "{\"query\":\"love your enemies\",\"limit\":5}");
 /* parse JSON res ... */
 urim_free_string(res);
+
+urim_engine_free(eng);
 ```
 
-Every `urim_*` symbol returns a heap-allocated UTF-8 JSON string freed via `urim_free_string`. Go hosts can call either `cgo` (`liburim_ffi`) or zero-cgo `wazero` against `urim_wasm.wasm`.
+Every `urim_*` symbol returning `char *` allocates a UTF-8 JSON string freed via `urim_free_string`. Go hosts can call either `cgo` (`liburim_ffi`) or zero-cgo `wazero` against `urim_wasm.wasm`.
 
 ---
 

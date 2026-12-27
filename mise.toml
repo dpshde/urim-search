@@ -1,10 +1,10 @@
 # urim-search single-entry task DAG. Run from this directory: `mise run <task>`
 # Tasks form a deduplicated dependency DAG via `depends` + incremental `sources`/`outputs`.
-# Rust builds route through `kache` (content-addressed compile cache) scoped to build tasks.
+# Optional local compile caches (e.g. sccache/kache) can be enabled in a gitignored `mise.local.toml`.
 min_version = "2026.8.0"
 
 [tools]
-bun = "1.4"
+bun = "1"
 node = "22"
 python = "3.12"
 
@@ -14,12 +14,10 @@ python = "3.12"
 description = "Enable tracked .githooks/ (pre-push) via git core.hooksPath"
 run = "git config core.hooksPath .githooks"
 
-# --- Core Rust builds (incremental + kache) ---
+# --- Core Rust builds (incremental) ---
 
 [tasks.wasm]
 description = "Build release WebAssembly binary (urim_wasm.wasm)"
-tools = { "github:kunobi-ninja/kache" = "1.0.0" }
-env = { RUSTC_WRAPPER = "kache" }
 sources = [
   "Cargo.toml",
   "crates/urim-search/Cargo.toml",
@@ -32,8 +30,6 @@ run = "cargo build --release --target wasm32-unknown-unknown -p urim-wasm"
 
 [tasks.ffi]
 description = "Build native C-FFI staticlib & cdylib (liburim_ffi)"
-tools = { "github:kunobi-ninja/kache" = "1.0.0" }
-env = { RUSTC_WRAPPER = "kache" }
 sources = [
   "Cargo.toml",
   "crates/urim-search/Cargo.toml",
@@ -46,8 +42,6 @@ run = "cargo build --release -p urim-ffi"
 
 [tasks.cli]
 description = "Build standalone urim CLI & offline stdio MCP binary"
-tools = { "github:kunobi-ninja/kache" = "1.0.0" }
-env = { RUSTC_WRAPPER = "kache" }
 sources = [
   "Cargo.toml",
   "crates/urim-search/Cargo.toml",
@@ -59,11 +53,14 @@ sources = [
 outputs = ["target/release/urim"]
 run = "cargo build --release -p urim-cli"
 
+[tasks.clippy]
+description = "Run strict workspace Clippy lints (-D warnings)"
+run = "cargo clippy --workspace --all-targets -- -D warnings"
+
 [tasks.test]
-description = "Run strict Rust core & FFI unit + doc tests"
-tools = { "github:kunobi-ninja/kache" = "1.0.0" }
-env = { RUSTC_WRAPPER = "kache", RUSTFLAGS = "-D dead_code -D unused_imports" }
-run = "cargo test -p urim-search -p urim-ffi"
+description = "Run strict Rust workspace unit + doc tests"
+env = { RUSTFLAGS = "-D dead_code -D unused_imports" }
+run = "cargo test --workspace"
 
 # --- Sync, Pipeline & Data Integrity ---
 
@@ -88,12 +85,12 @@ run = "python3 scripts/build_python_wheel.py"
 # --- Verification ---
 
 [tasks.check]
-description = "Run full verification: Rust, WASM, FFI, CLI/MCP, JS/TS, Python, 56 golden vectors, agent manifests & hygiene"
+description = "Run full verification: Clippy, Rust, WASM, FFI, CLI/MCP, JS/TS, Python, 56 golden vectors, agent manifests & hygiene"
 depends = ["sync"]
 run = "bun scripts/verify_all.mjs"
 
 [tasks."check:all"]
-description = "Run complete pre-ship gate: check, pack:verify, and full benchmark suite (including Blood 0.0.23 shootout)"
+description = "Run complete pre-ship gate: check, pack:verify, and portable benchmark suite"
 depends = ["check", "pack:verify", "bench:all"]
 run = "echo All urim-search checks and benchmarks passed."
 
@@ -124,14 +121,14 @@ depends = ["bench:golden", "bench:holdout"]
 run = "echo Core benchmarks complete."
 
 [tasks."blood:compare"]
-description = "Run Blood 0.0.23 check, lint, tests, native/WASM/staticlib builds, 56/56 parity & ABBA shootout"
+description = "Optional: run Blood 0.0.23 check, lint, tests, native/WASM/staticlib builds, 56/56 parity & ABBA shootout (requires Blood compiler)"
 depends = ["sync"]
 run = "./blood/run-compare.sh"
 
 [tasks."bench:all"]
-description = "Run all benchmarks: golden parity, Holdout-V2, native CLI, BM25 baseline, and Blood 0.0.23 ABBA shootout"
-depends = ["bench:golden", "bench:holdout", "bench:cli", "bench:baselines", "blood:compare"]
-run = "echo Full benchmark suite complete."
+description = "Run all portable benchmarks: golden parity, Holdout-V2, native CLI, and BM25 baseline"
+depends = ["bench:golden", "bench:holdout", "bench:cli", "bench:baselines"]
+run = "echo Full portable benchmark suite complete."
 
 # --- Agent / MCP ---
 

@@ -9,7 +9,7 @@ authors.workspace = true
 description = "Zero-dependency, zero-ML, sub-millisecond offline Scripture search engine with full-canon Context Guard, dual-translation BSB+KJV indexing, and glass-box scoring explanations."
 keywords = ["bible", "scripture", "search", "offline", "wasm"]
 categories = ["text-processing", "algorithms", "wasm"]
-readme = "../../README.md"
+readme = "README.md"
 
 [lib]
 name = "urim_search"
